@@ -35,28 +35,29 @@ a { color: var(--marca); }
 <p>Los proyectos de mapas compilatorios se priorizan según el material disponible para compilarlos. Contar trabajos previos no basta:
 un área muy estudiada puede tener mucho material de poca calidad, y un área con poco trabajo previo puede estar rodeada de cartas
 oficiales modernas cuyo contenido se puede extender hacia ella. El IDC separa esas fuentes, pondera cada una por su calidad y
-entrega un orden con su grado de firmeza.</p>
+entrega un orden e indica cuánto depende de los pesos elegidos.</p>
 
 <h2>2. Componentes</h2>
-<p>Para cada proyecto (polígono <i>A</i>, escala objetivo <i>E</i>) se calculan cinco componentes entre 0 y 1.</p>
+<p><b>Carta</b>: publicación oficial de SERNAGEOMIN. <b>Hoja</b>: unidad de la grilla del Plan Nacional de Geología. <b>Proyecto</b>: una o más hojas a compilar. Para cada proyecto (polígono <i>A</i>, escala objetivo <i>E</i>) se calculan cinco componentes entre 0 y 1.</p>
 <table>
 <tr><th>Componente</th><th>Pregunta</th><th>Fuente precargada</th></tr>
 <tr><td><b>C1</b> Cobertura oficial interna</td><td>¿Qué parte del área ya tiene carta oficial, y de qué calidad?</td><td>Huellas de 193 cartas (manifest de cartas georreferenciadas + GDB del portal)</td></tr>
-<tr><td><b>C2</b> Entorno extrapolable</td><td>¿Cuánto material confiable rodea el área y se puede extender hacia ella?</td><td>Cartas y datos duros del anillo</td></tr>
+<tr><td><b>C2</b> Entorno extrapolable</td><td>¿Cuánto material confiable rodea el área y se puede extender hacia ella?</td><td>Cartas y datos puntuales del anillo</td></tr>
 <tr><td><b>C3</b> Antecedentes previos</td><td>¿Qué trabajos publicados o inéditos tratan el área?</td><td>Referencias de las cartas vecinas, Andean Geology, aportes del equipo</td></tr>
-<tr><td><b>C4</b> Datos duros</td><td>¿Hay edades, actitudes, fósiles y yacimientos repartidos por el área?</td><td>Puntos de las GDB publicadas (visor GeoChile)</td></tr>
+<tr><td><b>C4</b> Datos puntuales</td><td>¿Hay dataciones, datos estructurales (actitudes de estratificación, foliación y fallas), localidades fosilíferas y yacimientos repartidos por el área?</td><td>Puntos de las GDB publicadas (visor GeoChile)</td></tr>
 <tr><td><b>C5</b> Conflictos</td><td>¿Hay contradicciones conocidas en el material?</td><td>Registro del equipo</td></tr>
 </table>
 <span class="f">IDC = (w1·C1 + w2·C2 + w3·C3 + w4·C4) / (w1+w2+w3+w4) × (1 − w5·C5)</span>
-<p>Pesos por defecto: w1 = 0,30; w2 = 0,15; w3 = 0,25; w4 = 0,30; w5 = 0,5. El equipo puede cambiarlos en «Pesos» (deslizadores o
-comparación por pares tipo AHP) y guardarlos como perfil con nombre.</p>
+<p>Pesos por defecto (definidos por criterio, no calibrados): w1 = 0,30; w2 = 0,15; w3 = 0,25; w4 = 0,30; w5 = 0,5. El equipo puede cambiarlos en «Pesos» (deslizadores o
+comparación por pares según el Proceso Analítico Jerárquico, AHP) y guardarlos como perfil con nombre.</p>
 
 <h3>2.1 Calidad de una carta oficial</h3>
 <span class="f">q = f_escala × f_año × f_GDB
 f_escala = 1 si la carta tiene igual o más detalle que E; si no, (E / e)^0,7
 f_año    = 1 (desde 2000) · 0,85 (1980–1999) · 0,7 (antes de 1980)
-f_GDB    = 1 con GDB · 0,9 solo lámina</span>
-<p class="suave">Ejemplo: la Hoja Ollagüe 1:250.000 (1980) para un proyecto 1:100.000 vale (100/250)^0,7 × 0,85 × 0,9 ≈ 0,40.</p>
+f_GDB    = 1 con GDB · 0,9 solo lámina
+E y e = denominadores de la escala del proyecto y de la carta (p. ej., 100.000 y 250.000)</span>
+<p class="suave">El corte de 2000 aproxima la llegada de la geocronología moderna y de la cartografía digital a la serie; el exponente 0,7 refleja que una carta menos detallada aporta unidades y edades, pero no contactos al detalle del proyecto. Ambos son juicios editables. Ejemplo: la Hoja Ollagüe 1:250.000 (1980) para un proyecto 1:100.000 vale (100/250)^0,7 × 0,85 × 0,9 ≈ 0,40.</p>
 
 <h3>2.2 C1 · Cobertura oficial interna</h3>
 <span class="f">C1 = 1 − Π (1 − cobertura_i × q_i)</span>
@@ -68,12 +69,13 @@ distintiva del título en común).</p>
 <h3>2.3 C2 · Entorno extrapolable</h3>
 <span class="f">ancho del anillo = máx(20 km; 0,5 × √área)
 C2 = k_extrapolabilidad × (0,6 × cartas_anillo + 0,4 × datos_duros_anillo)
-cartas_anillo = 1 − Π (1 − cobertura_anillo_i × q_i × e^(−d_i / (2·ancho)))</span>
-<p>Las cartas pesan según su cobertura del anillo, su calidad y su distancia al borde del proyecto. Los datos duros del anillo se
-miden igual que C4. Esto importa porque en las áreas sin carta moderna los datos se acumulan justo en el borde: en Sierra Moreno
-no hay dataciones dentro de las hojas, pero hay 825 a menos de 0,25°.</p>
+cartas_anillo = 1 − Π (1 − cobertura_anillo_i × q_i × e^(−d_i / (2·ancho)))
+d_i = distancia del centro del proyecto al centro de la carta, menos el semilado del proyecto</span>
+<p>Las cartas pesan según su cobertura del anillo, su calidad y su distancia al borde del proyecto. Los datos puntuales del anillo se
+miden igual que C4. Esto importa porque en las áreas sin carta moderna los datos se acumulan justo en el borde: en Sierra de Moreno
+no hay dataciones dentro del área del proyecto, pero hay 825 a menos de ~25 km de su borde.</p>
 <p>La <b>extrapolabilidad</b> (alta 1,0; media 0,7; baja 0,4) la fija el geólogo: depende de si las unidades del entorno continúan
-hacia el área (p. ej., una franja de rumbo N-S que cruza el borde) o si el área tiene un dominio geológico distinto. Por defecto es «media».</p>
+hacia el área (p. ej., una franja de orientación N-S que cruza el borde, o una ignimbrita que se extiende hacia el área; en cambio, un edificio volcánico o un plutón del entorno no se extrapola) o si el área tiene un dominio geológico distinto. Por defecto es «media».</p>
 
 <h3>2.4 C3 · Antecedentes previos</h3>
 <span class="f">calidad_i = tipo × f_año × confianza_ubicación × cobertura
@@ -81,61 +83,71 @@ C3 = 1 − e^(−Σ calidad_i / x0)        x0 = 4 × √(área / 2.860 km²)</sp
 <table>
 <tr><th>Tipo</th><th>Peso</th></tr>
 <tr><td>Carta o mapa oficial</td><td>0,90</td></tr><tr><td>Artículo en revista</td><td>0,80</td></tr>
-<tr><td>Tesis o memoria</td><td>0,60</td></tr><tr><td>Informe inédito o interno; referencia de un dato puntual</td><td>0,50</td></tr>
+<tr><td>Tesis de posgrado o memoria de título</td><td>0,60</td></tr><tr><td>Informe Registrado o inédito; referencia de un dato puntual</td><td>0,50</td></tr>
 <tr><td>Resumen de congreso</td><td>0,35</td></tr><tr><td>Otro</td><td>0,30</td></tr>
 </table>
-<p>El rendimiento es <b>decreciente</b>: el décimo trabajo aporta menos que el primero, y treinta resúmenes antiguos no superan a
-tres trabajos modernos con mapa. La saturación crece con la raíz del área, porque un área más grande necesita más trabajos para el
-mismo nivel de conocimiento, pero no en proporción directa. Se cuenta una vez el mismo trabajo citado en varias cartas (primer
+<p>El rendimiento es <b>decreciente</b>: el décimo trabajo aporta menos que el primero, y treinta resúmenes antiguos aportan bastante
+menos que su número, aunque pueden igualar a tres trabajos modernos con mapa (la prueba exige que no los superen en más de 25 %). La saturación crece con la raíz del área (2.860 km² ≈ una hoja de 30′×30′ a esta latitud), porque un área más grande necesita más trabajos para el
+mismo nivel de conocimiento, pero no en proporción directa. Las cartas oficiales citadas cuentan en C1, no en C3. Se cuenta una vez el mismo trabajo citado en varias cartas (primer
 autor + año + inicio del título).</p>
 <p><b>Antecedentes agregados por el equipo</b> usan una rúbrica en lugar del peso por tipo:</p>
-<span class="f">calidad = mín(1; (tipo × f_mapa + 0,05·georreferenciado + 0,05/0,10·descripciones + 0,10·edades) × f_año)
+<span class="f">calidad = mín(1; (tipo × f_mapa + bonos) × f_año)
+bonos: +0,05 mapa georreferenciado; +0,05 descripciones breves o +0,10 detalladas; +0,10 trae edades
 f_mapa = 0,6 sin mapa; si tiene mapa, f_escala respecto de E</span>
 
-<h3>2.5 C4 · Datos duros</h3>
+<h3>2.5 C4 · Datos puntuales</h3>
 <span class="f">celda = 1 cm a la escala E  (1 km a 1:100.000; 2,5 km a 1:250.000)
 fracción_tipo = Σ calidad de la mejor muestra por celda / n.º de celdas
 valor_tipo = 1 − e^(−fracción_tipo / f0_tipo)
-C4 = 0,45·edades + 0,25·estructuras + 0,20·fósiles + 0,10·yacimientos  (+0,05 si toda el área tiene geofísica)</span>
+C4 = mín(1; 0,45·dataciones + 0,25·estructurales + 0,20·fósiles + 0,10·yacimientos + 0,05 si hay aeromagnetometría o gravimetría en toda el área)</span>
 <p>Se mide <b>cuánto del área está cubierta</b> por datos, no cuántos datos hay: cien dataciones en un mismo afloramiento valen como
 una celda. Usar celdas de 1 cm a la escala del proyecto hace comparables proyectos de escalas distintas. Las dataciones se ponderan
-por método: U-Pb y Ar-Ar 1,0; Re-Os 0,9; ¹⁴C 0,8; K-Ar 0,7; Rb-Sr, Sm-Nd y trazas de fisión 0,6; sin método 0,4.</p>
+hoy por método (U-Pb y Ar-Ar 1,0; Re-Os 0,9; ¹⁴C 0,8; K-Ar 0,7; Rb-Sr, Sm-Nd y trazas de fisión 0,6; sin método 0,4). Es una
+simplificación por revisar: lo que importa es qué evento fecha cada edad, y esa ponderación por tipo de edad está pendiente (ver §5).</p>
 <p><b>Calibración.</b> f0 es la mediana de la fracción de celdas con dato en 84 cartas de la serie Geología Básica 1:100.000 ya
 publicadas (<code>tools/calibrar.mjs</code>): edades 1,25 %, estructuras 2,5 %, fósiles 0,2 % y yacimientos 0,7 %. Un área con tanto
-dato como una carta publicada típica obtiene 0,63 en ese tipo.</p>
+dato como una carta publicada típica obtiene 0,63 en ese tipo. f0 se calibró con celdas de 1 km; en proyectos 1:250.000
+(celdas de 2,5 km) se usa el mismo valor, lo que tiende a sobrevalorar C4 a esa escala.</p>
 
 <h3>2.6 C5 · Conflictos</h3>
 <span class="f">C5 = mín(1; n_conflictos / 10)</span>
-<p>Contradicciones documentadas que tendrá que resolver la compilación: edades incompatibles para una misma unidad, mapas que no
-empalman, nomenclatura en disputa. Las registra el equipo en la ficha del proyecto.</p>
+<p>Contradicciones documentadas que tendrá que resolver la compilación: edades incompatibles para una misma unidad, cartas vecinas cuyos
+contactos o unidades no empalman en el límite, nomenclatura estratigráfica discrepante. Las registra el equipo en la ficha del
+proyecto; C5 = 0 no implica ausencia de conflictos.</p>
 
 <h2>3. Robustez del ranking</h2>
 <p>Los pesos son una decisión del equipo y tienen incertidumbre. La plataforma sortea 1.000 veces los pesos (cada uno ±30 %,
 distribución uniforme) y registra el puesto de cada proyecto. El «rango 90 %» es el intervalo de puestos en el que cae el proyecto
 el 90 % de las veces. Si el intervalo de un proyecto se cruza con el del vecino, se marca <b>empate</b>: su orden depende de los
-pesos elegidos y no del material.</p>
+pesos elegidos y no del material. El sorteo no varía las constantes internas (factores de año, escala, tipo y método); su
+incertidumbre no está incluida en el rango 90 %.</p>
 
 <h2>4. Ubicación de las referencias</h2>
 <p>Las referencias se extraen de la sección «Referencias» de los PDF de las cartas oficiales del entorno de cada proyecto (41 cartas;
 2.757 referencias distintas). Una referencia se asigna a un proyecto si su <b>título</b> nombra un topónimo oficial del IGM
 (escala 1:50.000) que está dentro del proyecto.</p>
 <ul>
-<li>Se descartan palabras genéricas («Cerro», «Quebrada», «Blanco», «Esperanza»…) y topónimos con homónimos famosos en otras
+<li>Se descartan palabras genéricas («Cerro», «Quebrada», «Blanco», «Esperanza»…) y topónimos con homónimos conocidos en otras
 regiones («El Salvador», «Mejillones», «Escondida»).</li>
 <li>Una latitud citada en el título («22°30'–22°45' S») solo refuerza un topónimo: sola no ubica, porque no dice la longitud.</li>
 <li>Confianza «alta» con dos o más coincidencias (o un dato puntual dentro del área); «media» con una (pesa 0,6).</li>
 <li>Los artículos de Andean Geology aportan según la fracción de su huella que cae dentro del proyecto.</li>
 </ul>
-<p>Con estas reglas, 102 referencias quedan ubicadas en alguno de los 9 proyectos. Siguen apareciendo falsos positivos: por eso cada
+<p>Con estas reglas, 102 referencias quedan ubicadas en alguno de los 9 proyectos. No se ha medido la tasa de falsos positivos ni de trabajos omitidos: por eso cada
 referencia tiene el botón ✕ «no corresponde», que la saca del cálculo para todo el equipo y deja registrado quién y por qué.</p>
 
 <h2>5. Supuestos y límites</h2>
 <ul>
-<li><b>Las GDB solo cubren cartas publicadas.</b> Las áreas sin carta moderna casi no tienen datos duros dentro: C4 es bajo en
-todas por diseño. Las edades de tesis y artículos (planillas, tablas de papers) no se cargan solas: hay que sumarlas como
+<li><b>Las GDB solo cubren cartas publicadas.</b> Las áreas sin carta moderna casi no tienen datos puntuales dentro: C4 es bajo en
+todas por limitación de la fuente. Las edades de tesis y artículos (planillas, tablas de artículos) no se cargan solas: hay que sumarlas como
 antecedente con «trae edades».</li>
-<li><b>La huella de una carta es su rectángulo</b> (bounds del overlay), no el contorno real del área mapeada; en cartas de borde
+<li><b>La huella de una carta es su rectángulo</b> (rectángulo envolvente georreferenciado), no el contorno real del área mapeada; en cartas de borde
 costero o fronterizo sobreestima la cobertura.</li>
+<li><b>Territorio extranjero.</b> Las áreas de los proyectos aún no se recortan al territorio nacional: en hojas fronterizas
+(Ollagüe, La Pacana, Sierra de Moreno) las celdas en Bolivia o Argentina cuentan como celdas sin dato, lo que subestima C4 y C3.</li>
+<li><b>Pendientes de criterio geológico:</b> ponderar las dataciones por tipo de edad (Re-Os y ⁴⁰Ar/³⁹Ar de alteración como
+mineralización; trazas de fisión como enfriamiento; edades modelo Sm-Nd fuera), y permitir marcar un tipo de dato como «no aplica»
+(p. ej., fósiles en dominios volcánicos cenozoicos) para no castigar un área por su geología.</li>
 <li><b>Referencias.</b> El extractor no lee PDF escaneados sin texto (GB-82, CGCH-11, CGCH-21-22) ni separa todas las entradas en
 listas con formato irregular. La cobertura supuesta de 30 % para cartas citadas sin huella es un supuesto: se puede corregir
 agregando la carta como antecedente con su cobertura real y descartando la cita.</li>
@@ -149,8 +161,8 @@ ordenamiento). Esa decisión es del equipo y puede combinarse aparte.</li>
 
 <h2>6. Verificación</h2>
 <ul>
-<li>Pruebas automáticas (<code>npm test</code>) que pueden fallar: área vacía → 0; una carta moderna que cubre todo → C1 = 1; la misma carta
-vale menos para un proyecto más detallado; 30 trabajos malos no superan en más de 25 % a 3 buenos; un trabajo citado dos veces cuenta
+<li>Pruebas automáticas (<code>npm test</code>) que verifican: área vacía → 0; una carta moderna que cubre todo → C1 = 1; la misma carta
+vale menos para un proyecto más detallado; 30 trabajos de baja calidad no superan en más de 25 % a 3 de buena calidad; un trabajo citado dos veces cuenta
 una; 100 dataciones en un punto valen menos que 20 repartidas; un proyecto claramente superior es 1.º en el 100 % de los sorteos y dos
 casi iguales se cruzan.</li>
 <li>Puntos de las GDB contados de forma independiente (Python/shapely) contra el motor: coinciden.</li>
@@ -159,10 +171,10 @@ casi iguales se cruzan.</li>
 
 <h2>7. Fuentes</h2>
 <ul>
-<li>SERNAGEOMIN: Carta Geológica de Chile (series Geología Básica y antiguas), Informes Registrados, Mapas Geológicos y paquetes
+<li>SERNAGEOMIN: Carta Geológica de Chile (serie numerada antigua y Serie Geología Básica), Informes Registrados, Mapas Geológicos y paquetes
 SIG del portal de publicaciones.</li>
 <li>Instituto Geográfico Militar (IGM): nombres geográficos 1:50.000 (servicio REST público).</li>
-<li>Revista Andean Geology: catálogo georreferenciado de artículos.</li>
+<li>Catálogo georreferenciado de artículos de Andean Geology (elaboración propia, visor Andean Geology).</li>
 <li>Hojas del Plan Nacional de Geología: <code>PNG Norte.kmz</code>.</li>
 </ul>
 <p class="suave">Para actualizar los datos precargados: <code>python tools/precargar.py</code> (regenera <code>app/datos/inventario.json</code>;

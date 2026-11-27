@@ -2,13 +2,13 @@ import { idc, montecarlo, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js'
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v1';
+const APP_VER = 'v2';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);
 const pct = (x) => `${Math.round((x ?? 0) * 100)} %`;
 const escTxt = (e) => e ? `1:${Number(e).toLocaleString('es-CL')}` : '¿escala?';
-const NOMBRE_C = { c1: 'C1 Cobertura oficial interna', c2: 'C2 Entorno extrapolable', c3: 'C3 Antecedentes previos', c4: 'C4 Datos duros', c5: 'C5 Conflictos (penaliza)' };
+const NOMBRE_C = { c1: 'C1 Cobertura oficial interna', c2: 'C2 Entorno extrapolable', c3: 'C3 Antecedentes previos', c4: 'C4 Datos puntuales', c5: 'C5 Conflictos (penaliza)' };
 const COLOR_C = { c1: 'var(--c1)', c2: 'var(--c2)', c3: 'var(--c3)', c4: 'var(--c4)' };
 const TIPO_TXT = { carta_oficial: 'carta oficial', articulo: 'artículo', tesis: 'tesis', informe: 'informe', congreso: 'congreso', dato_puntual: 'dato puntual', otro: 'otro', manual: 'manual' };
 
@@ -163,7 +163,7 @@ function mapaUI() {
       .bindTooltip(`${c.informe} ${escTxt(c.escala)} (${c.anio || '¿año?'}): ${c.titulo}`).addTo(capas.cartas);
   }
   L.control.layers({ 'Topográfico': topo, 'Calles': osm, 'Satelital': sat },
-    { 'Proyectos (color = IDC)': capas.proyectos, 'Cartas oficiales (huella)': capas.cartas, 'Datos duros': capas.duros, 'Andean Geology': capas.andean }, { collapsed: true }).addTo(mapa);
+    { 'Proyectos (color = IDC)': capas.proyectos, 'Cartas oficiales (huella)': capas.cartas, 'Datos puntuales': capas.duros, 'Andean Geology': capas.andean }, { collapsed: true }).addTo(mapa);
 }
 const rampa = (v) => `hsl(${Math.round(20 + v * 110)}, 55%, 42%)`;
 function estiloProyecto(f) {
@@ -215,13 +215,13 @@ function pintarFicha() {
   </div>
   <div class="tarjeta"><h2>C1 · Cartas oficiales dentro del área</h2>${listaCartas(c.c1.detalle, true)}</div>
   <div class="tarjeta"><h2>C2 · Entorno (anillo de ${Math.round(e.anilloKm)} km)</h2>
-    <p class="suave">Cartas del anillo: ${f2(c.c2.cartas)} · datos duros del anillo: ${f2(c.c2.duros?.valor)} · × extrapolabilidad «${esc(c.c2.extrapolabilidad)}» (${PARAM.extrapolabilidad[c.c2.extrapolabilidad]}).</p>
+    <p class="suave">Cartas del anillo: ${f2(c.c2.cartas)} · datos puntuales del anillo: ${f2(c.c2.duros?.valor)} · × extrapolabilidad «${esc(c.c2.extrapolabilidad)}» (${PARAM.extrapolabilidad[c.c2.extrapolabilidad]}).</p>
     ${tablaDuros(c.c2.duros?.detalle)}${listaCartas(c.c2.detalle, false)}</div>
   <div class="tarjeta"><h2>C3 · Antecedentes ubicados en el área (${c.c3.detalle.length})</h2>
     <p class="suave">Suma de calidades ${f2(c.c3.suma)} frente a la saturación ${f2(c.c3.x0)} (crece con √área). Marca ✕ las que no corresponden: dejan de contar para todo el equipo.</p>
     <div class="fila-flex" style="margin-bottom:8px"><button class="btn" id="b-agregar-ant" style="flex:0 0 auto">+ Agregar antecedente</button></div>
     ${listaRefs(c.c3.detalle, ex.descartadas)}</div>
-  <div class="tarjeta"><h2>C4 · Datos duros dentro del área</h2>${tablaDuros(c.c4.detalle)}
+  <div class="tarjeta"><h2>C4 · Datos puntuales dentro del área</h2>${tablaDuros(c.c4.detalle)}
     <p class="suave">Las fuentes son las GDB publicadas. Las edades de tesis o papers (p. ej. planillas) aún no se cargan solas: súmalas como antecedente con «trae edades».</p></div>`;
   $('#aj-escala').onchange = (ev) => A.fijarAjuste(seleccion, 'escala', Number(ev.target.value)).then(recalcular).catch(alerta);
   $('#aj-extrap').onchange = (ev) => A.fijarAjuste(seleccion, 'extrapolabilidad', ev.target.value).then(recalcular).catch(alerta);
