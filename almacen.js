@@ -1,0 +1,96 @@
+// Estado del equipo: remoto (Worker + D1) si hay código de equipo; si no, solo en este navegador.
+// Lo remoto manda; lo local sirve de copia offline y de cola de cambios pendientes.
+
+const K_CONF = 'rankcomp.conf', K_ESTADO = 'rankcomp.estado', K_COLA = 'rankcomp.cola';
+const leer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } };
+
+export const API_DEFECTO = location.hostname.endsWith('github.io')
+  ? 'https://ranking-compilaciones-api.geologiadechile.workers.dev'
+  : 'http://127.0.0.1:8801';
+
+export function conf() { return { api: API_DEFECTO, equipo: '', autor: '', ...leer(K_CONF, {}) }; }
+export function fijarConf(c) { guardar(K_CONF, { ...conf(), ...c }); }
+
+const vacio = () => ({ ajustes: [], antecedentes: [], descartes: [], perfiles: [], proyectos: [] });
+let estado = leer(K_ESTADO, vacio());
+export const actual = () => estado;
+
+async function llamar(metodo, ruta, cuerpo) {
+  const c = conf();
+  if (!c.equipo) throw Object.assign(new Error('sin código de equipo'), { local: true });
+  const r = await fetch(c.api + ruta, {
+    method: metodo,
+    headers: { 'content-type': 'application/json', 'X-Equipo': c.equipo, 'X-Autor': c.autor || '' },
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status });
+  return j;
+}
+
+/** Trae el estado del servidor (y antes vacía la cola de cambios hechos sin conexión). */
+export async function sincronizar() {
+  const c = conf();
+  if (!c.equipo) return { modo: 'local' };
+  const cola = leer(K_COLA, []);
+  const quedan = [];
+  for (const op of cola) {
+    try { await llamar(op.m, op.r, op.b); } catch (e) { if (!e.status || e.status >= 500) quedan.push(op); }
+  }
+  guardar(K_COLA, quedan);
+  estado = await llamar('GET', '/v1/estado');
+  guardar(K_ESTADO, estado);
+  return { modo: 'equipo', pendientes: quedan.length };
+}
+
+// Aplica el cambio localmente al tiro y lo manda (o lo encola si no hay red).
+async function cambio(m, r, b, aplicar) {
+  aplicar(estado); guardar(K_ESTADO, estado);
+  if (!conf().equipo) return 'local';
+  try { await llamar(m, r, b); return 'ok'; }
+  catch (e) {
+    if (e.status && e.status < 500) throw e;              // error de datos o de código: avisar
+    const cola = leer(K_COLA, []); cola.push({ m, r, b }); guardar(K_COLA, cola); return 'encolado';
+  }
+}
+const ts = () => new Date().toISOString();
+const autor = () => conf().autor || '';
+
+export const fijarAjuste = (pid, clave, valor) => cambio('PUT', `/v1/ajuste/${enc(pid)}/${clave}`, { valor }, (s) => {
+  s.ajustes = s.ajustes.filter(a => !(a.pid === pid && a.clave === clave));
+  s.ajustes.push({ pid, clave, valor: JSON.stringify(valor), autor: autor(), ts: ts() });
+});
+export const agregarAntecedente = (pid, id, datos) => cambio('POST', `/v1/antecedente/${enc(pid)}`, { id, datos }, (s) => {
+  s.antecedentes = s.antecedentes.filter(a => a.id !== id);
+  s.antecedentes.push({ id, pid, datos, autor: autor(), ts: ts() });
+});
+export const borrarAntecedente = (id) => cambio('DELETE', `/v1/antecedente/${enc(id)}`, null, (s) => {
+  s.antecedentes = s.antecedentes.filter(a => a.id !== id);
+});
+export const fijarDescarte = (pid, ref, activo, motivo = '') => cambio('PUT', `/v1/descarte/${enc(pid)}/${enc(ref)}`, { activo, motivo }, (s) => {
+  s.descartes = s.descartes.filter(d => !(d.pid === pid && d.ref === ref));
+  if (activo) s.descartes.push({ pid, ref, motivo, autor: autor(), ts: ts() });
+});
+export const guardarPerfil = (nombre, pesos) => cambio('PUT', `/v1/perfil/${enc(nombre)}`, { pesos }, (s) => {
+  s.perfiles = s.perfiles.filter(p => p.nombre !== nombre);
+  s.perfiles.push({ nombre, pesos, autor: autor(), ts: ts() });
+});
+export const guardarProyecto = (pid, feature) => cambio('PUT', `/v1/proyecto/${enc(pid)}`, { feature }, (s) => {
+  s.proyectos = s.proyectos.filter(p => p.pid !== pid);
+  s.proyectos.push({ pid, feature, autor: autor(), ts: ts() });
+});
+export const borrarProyecto = (pid) => cambio('DELETE', `/v1/proyecto/${enc(pid)}`, null, (s) => {
+  s.proyectos = s.proyectos.filter(p => p.pid !== pid);
+});
+const enc = encodeURIComponent;
+
+/** Lo del equipo para un proyecto, en la forma que espera evaluarProyecto(). */
+export function extraDe(pid) {
+  const aj = Object.fromEntries(estado.ajustes.filter(a => a.pid === pid).map(a => [a.clave, JSON.parse(a.valor)]));
+  return {
+    ...aj,
+    descartadas: estado.descartes.filter(d => d.pid === pid).map(d => d.ref),
+    manuales: estado.antecedentes.filter(a => a.pid === pid).map(a => ({ ...a.datos, _id: a.id, autorFicha: a.autor })),
+  };
+}

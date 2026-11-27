@@ -1,0 +1,406 @@
+import { idc, montecarlo, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js';
+import * as A from './almacen.js';
+import { leerArchivo } from './kmz.js';
+
+const APP_VER = 'v1';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const f2 = (x) => (x ?? 0).toFixed(2);
+const pct = (x) => `${Math.round((x ?? 0) * 100)} %`;
+const escTxt = (e) => e ? `1:${Number(e).toLocaleString('es-CL')}` : '¿escala?';
+const NOMBRE_C = { c1: 'C1 Cobertura oficial interna', c2: 'C2 Entorno extrapolable', c3: 'C3 Antecedentes previos', c4: 'C4 Datos duros', c5: 'C5 Conflictos (penaliza)' };
+const COLOR_C = { c1: 'var(--c1)', c2: 'var(--c2)', c3: 'var(--c3)', c4: 'var(--c4)' };
+const TIPO_TXT = { carta_oficial: 'carta oficial', articulo: 'artículo', tesis: 'tesis', informe: 'informe', congreso: 'congreso', dato_puntual: 'dato puntual', otro: 'otro', manual: 'manual' };
+
+let inv = null, base = [], evals = {}, pesos = { ...PESOS_DEFECTO }, seleccion = null;
+const pendientes = new Map();
+const calc = new Worker(`calc.js?v=${APP_VER}`);   // con versión: si no, el navegador usa un calc.js viejo de su caché
+
+// ------------------------------------------------------------------ carga
+async function iniciar() {
+  const [i, p] = await Promise.all([fetch('datos/inventario.json').then(r => r.json()), fetch('datos/proyectos.geojson').then(r => r.json())]);
+  inv = i; base = p.features;
+  calc.postMessage({ tipo: 'inventario', inv });
+  const c = A.conf(); $('#cfg-autor').value = c.autor; $('#cfg-equipo').value = c.equipo;
+  infoInventario();
+  await conectar(false);
+  pestanas(); pesosUI(); ayudaUI(); instalarUI();
+  if (!leerLS('rankcomp.ayuda-vista')) abrirAyuda();
+}
+
+function proyectos() {
+  const subidos = A.actual().proyectos.map(p => p.feature);
+  const ids = new Set(subidos.map(f => f.properties.id));
+  return [...base.filter(f => !ids.has(f.properties.id)), ...subidos].map(f => {
+    const ex = A.extraDe(f.properties.id);
+    return ex.escala ? { ...f, properties: { ...f.properties, escala: Number(ex.escala) } } : f;
+  });
+}
+
+// ------------------------------------------------------------------ cálculo
+function recalcular() {
+  const ps = proyectos();
+  const vivos = new Set(ps.map(f => f.properties.id));
+  for (const k of Object.keys(evals)) if (!vivos.has(k)) delete evals[k];
+  let n = 0;
+  for (const f of ps) {
+    const pid = f.properties.id, extra = A.extraDe(pid);
+    const clave = JSON.stringify([f.properties.escala, f.geometry.coordinates.length, extra]);
+    if (evals[pid]?.clave === clave || pendientes.get(pid) === clave) continue;
+    pendientes.set(pid, clave); n++;
+    calc.postMessage({ tipo: 'evaluar', pid, feature: f, extra, clave });
+  }
+  estadoCalc();
+  pintar();
+}
+calc.onmessage = (e) => {
+  const m = e.data;
+  if (m.tipo === 'evaluado') {
+    if (pendientes.get(m.pid) === m.clave) pendientes.delete(m.pid);
+    evals[m.pid] = { ...m.r, clave: m.clave };
+    estadoCalc(); pintar();
+  } else if (m.tipo === 'error') {
+    pendientes.delete(m.pid); console.error(m.mensaje); $('#estado-calculo').textContent = `Error al evaluar ${m.pid}: ${m.mensaje.split('\n')[0]}`;
+  }
+};
+function estadoCalc() {
+  $('#estado-calculo').textContent = pendientes.size ? `Calculando ${pendientes.size} proyecto(s)…` : `Calculado. Inventario del ${inv.generado.slice(0, 10)}.`;
+}
+
+function ranking() {
+  const ids = Object.keys(evals);
+  const comps = Object.fromEntries(ids.map(id => [id, evals[id].comp]));
+  const mc = ids.length > 1 ? montecarlo(comps, pesos, 1000) : Object.fromEntries(ids.map(id => [id, { mediana: 1, p05: 1, p95: 1 }]));
+  const filas = ids.map(id => ({ ...evals[id], v: idc(evals[id].comp, pesos), mc: mc[id] })).sort((a, b) => b.v - a.v);
+  filas.forEach((f, i) => {
+    f.puesto = i + 1;
+    // empate: su intervalo de puestos se cruza con el del vecino
+    const vec = [filas[i - 1], filas[i + 1]].filter(Boolean);
+    f.empate = vec.filter(o => !(o.mc.p95 < f.mc.p05 || o.mc.p05 > f.mc.p95)).map(o => o.nombre);
+  });
+  return filas;
+}
+
+// ------------------------------------------------------------------ vistas
+let vistaActual = 'ranking';
+function pestanas() {
+  $('#pestanas').onclick = (e) => { const v = e.target.dataset?.v; if (v) mostrar(v); };
+}
+function mostrar(v) {
+  vistaActual = v;
+  document.querySelectorAll('#pestanas button').forEach(b => b.classList.toggle('activo', b.dataset.v === v));
+  document.querySelectorAll('.vista').forEach(s => s.classList.toggle('activa', s.id === `v-${v}`));
+  if (v === 'mapa') { mapaUI(); setTimeout(() => mapa.invalidateSize(), 50); }
+  pintar();
+}
+function pintar() {
+  if (!inv) return;
+  if (vistaActual === 'ranking') pintarRanking();
+  if (vistaActual === 'mapa') pintarMapa();
+  if (vistaActual === 'proyecto') pintarFicha();
+}
+
+function barra(v, color) { return `<div class="barra" title="${f2(v)}"><i style="width:${Math.round(v * 100)}%;background:${color}"></i></div>`; }
+
+function pintarRanking() {
+  const filas = ranking();
+  $('#t-ranking tbody').innerHTML = filas.map(f => `
+    <tr class="fila" data-pid="${esc(f.id)}">
+      <td class="num">${f.puesto}</td>
+      <td><b>${esc(f.nombre)}</b><div class="suave">${Math.round(f.areaKm2).toLocaleString('es-CL')} km²</div></td>
+      <td class="ocultar-movil">${escTxt(f.escala)}</td>
+      ${['c1', 'c2', 'c3', 'c4'].map(c => `<td>${barra(f.comp[c].valor, COLOR_C[c])}<span class="suave">${f2(f.comp[c].valor)}</span></td>`).join('')}
+      <td class="num">${f.comp.c5.n || '—'}</td>
+      <td class="num idc">${f2(f.v)}</td>
+      <td class="rango">${f.mc.p05 === f.mc.p95 ? `${f.mc.p05}.º firme` : `${f.mc.p05}.º–${f.mc.p95}.º`}${f.empate.length ? `<span class="empate" title="Se cruza con ${esc(f.empate.join(', '))}">empate</span>` : ''}</td>
+    </tr>`).join('');
+  $('#t-ranking tbody').onclick = (e) => { const tr = e.target.closest('tr'); if (tr) { seleccion = tr.dataset.pid; mostrar('proyecto'); } };
+  const sel = $('#sel-perfil'), perfiles = A.actual().perfiles;
+  const actualTxt = JSON.stringify(pesos);
+  sel.innerHTML = `<option value="">Pesos actuales</option><option value="__def">Por defecto</option>` +
+    perfiles.map(p => `<option value="${esc(p.nombre)}" ${JSON.stringify(p.pesos) === actualTxt ? 'selected' : ''}>${esc(p.nombre)}${p.autor ? ` (${esc(p.autor)})` : ''}</option>`).join('');
+  sel.onchange = () => {
+    if (sel.value === '__def') pesos = { ...PESOS_DEFECTO };
+    else { const p = perfiles.find(x => x.nombre === sel.value); if (p) pesos = { ...p.pesos }; }
+    pesosUI(); pintar();
+  };
+}
+
+$('#b-csv').onclick = () => {
+  const filas = ranking();
+  const cab = ['puesto', 'proyecto', 'escala', 'area_km2', 'C1', 'C2', 'C3', 'C4', 'conflictos', 'IDC', 'puesto_p05', 'puesto_p95', 'pesos'];
+  const csv = [cab.join(';'), ...filas.map(f => [f.puesto, f.nombre, f.escala, Math.round(f.areaKm2),
+    ...['c1', 'c2', 'c3', 'c4'].map(c => f2(f.comp[c].valor)), f.comp.c5.n || 0, f2(f.v), f.mc.p05, f.mc.p95,
+    Object.entries(pesos).map(([k, v]) => `${k}=${v.toFixed(2)}`).join(' ')].map(x => `"${String(x).replace(/"/g, '""')}"`).join(';'))].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = `ranking-compilaciones-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+};
+
+// ------------------------------------------------------------------ mapa
+let mapa = null, capas = {};
+function mapaUI() {
+  if (mapa) return;
+  mapa = L.map('mapa', { preferCanvas: true }).setView([-22, -69], 7);
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' });
+  const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 16, attribution: '© OpenTopoMap (CC-BY-SA)' });
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: '© Esri' });
+  topo.addTo(mapa);
+  capas.proyectos = L.geoJSON(null, { style: estiloProyecto, onEachFeature: (f, l) => l.on('click', () => { seleccion = f.properties.id; mostrar('proyecto'); }) }).addTo(mapa);
+  capas.cartas = L.layerGroup().addTo(mapa);
+  capas.duros = L.layerGroup();
+  capas.andean = L.layerGroup();
+  const colores = { geocronologia: '#c0392b', estructuras: '#2c6e9e', fosiles: '#8e6c1f', yacimientos: '#666' };
+  for (const [t, d] of Object.entries(inv.duros)) for (const f of d.filas)
+    L.circleMarker([f[1], f[0]], { radius: 2.5, weight: 0, fillOpacity: .8, fillColor: colores[t] }).bindTooltip(`${t}${f[2] ? ': ' + f[2] : ''}`).addTo(capas.duros);
+  for (const a of inv.andean) {
+    const g = L.geoJSON(a.geom, { style: { color: '#7b5aa6', weight: 1, fillOpacity: .05 }, pointToLayer: (_, ll) => L.circleMarker(ll, { radius: 4, color: '#7b5aa6', weight: 1 }) });
+    g.bindTooltip(`${a.autores.split(',')[0]} (${a.anio}): ${a.titulo}`); g.addTo(capas.andean);
+  }
+  for (const c of inv.cartas) {
+    const [w, s, e, n] = c.bbox;
+    L.rectangle([[s, w], [n, e]], { color: '#444', weight: 0.8, opacity: 0.55, fill: false, dashArray: c.escala >= 250000 ? '4 4' : null })
+      .bindTooltip(`${c.informe} ${escTxt(c.escala)} (${c.anio || '¿año?'}): ${c.titulo}`).addTo(capas.cartas);
+  }
+  L.control.layers({ 'Topográfico': topo, 'Calles': osm, 'Satelital': sat },
+    { 'Proyectos (color = IDC)': capas.proyectos, 'Cartas oficiales (huella)': capas.cartas, 'Datos duros': capas.duros, 'Andean Geology': capas.andean }, { collapsed: true }).addTo(mapa);
+}
+const rampa = (v) => `hsl(${Math.round(20 + v * 110)}, 55%, 42%)`;
+function estiloProyecto(f) {
+  const e = evals[f.properties.id]; const v = e ? idc(e.comp, pesos) : 0;
+  return { color: f.properties.id === seleccion ? '#000' : '#fff', weight: f.properties.id === seleccion ? 3 : 2, fillColor: rampa(v / 0.6), fillOpacity: .6 };
+}
+function pintarMapa() {
+  if (!mapa) return;
+  capas.proyectos.clearLayers();
+  const ps = proyectos();
+  capas.proyectos.addData(ps);
+  const puesto = Object.fromEntries(ranking().map(f => [f.id, f.puesto]));
+  capas.proyectos.eachLayer(l => {
+    const id = l.feature.properties.id, e = evals[id];
+    l.bindTooltip(`${puesto[id] ? puesto[id] + '. ' : ''}${esc(l.feature.properties.nombre)} · ${e ? f2(idc(e.comp, pesos)) : '…'}`,
+      { permanent: true, direction: 'center', className: 'etiqueta-proy' });
+  });
+  if (!pintarMapa.encuadrado && ps.length) { mapa.fitBounds(capas.proyectos.getBounds(), { padding: [20, 20] }); pintarMapa.encuadrado = true; }
+}
+
+// ------------------------------------------------------------------ ficha del proyecto
+function pintarFicha() {
+  const ps = proyectos();
+  if (!seleccion || !ps.some(f => f.properties.id === seleccion)) seleccion = ps[0]?.properties.id;
+  const sel = $('#sel-proyecto');
+  sel.innerHTML = ps.map(f => `<option value="${esc(f.properties.id)}" ${f.properties.id === seleccion ? 'selected' : ''}>${esc(f.properties.nombre)}</option>`).join('');
+  sel.onchange = () => { seleccion = sel.value; pintarFicha(); };
+  const e = evals[seleccion], feat = ps.find(f => f.properties.id === seleccion);
+  const filas = ranking(), fila = filas.find(f => f.id === seleccion);
+  $('#f-idc').textContent = fila ? f2(fila.v) : '…';
+  $('#f-puesto').textContent = fila ? `${fila.puesto}.º de ${filas.length} (${fila.mc.p05}.º–${fila.mc.p95}.º)` : '…';
+  if (!e || !feat) { $('#ficha').innerHTML = '<div class="tarjeta suave">Calculando…</div>'; return; }
+  const ex = A.extraDe(seleccion), c = e.comp;
+  const hojas = feat.properties.hojas || [];
+  $('#ficha').innerHTML = `
+  <div class="tarjeta">
+    <h2>Ajustes del equipo</h2>
+    <p class="suave">${hojas.length ? `Hojas: ${hojas.map(h => `${esc(h.codigo || '')} ${esc(h.nombre)}`).join(' · ')}. ` : ''}Área ${Math.round(e.areaKm2).toLocaleString('es-CL')} km²; anillo del entorno: ${Math.round(e.anilloKm)} km; celda de datos duros: ${c.c4.celdaKm} km.</p>
+    <div class="fila-flex">
+      <div><label for="aj-escala">Escala objetivo</label><select id="aj-escala">${[50000, 100000, 250000].map(v => `<option value="${v}" ${v === e.escala ? 'selected' : ''}>${escTxt(v)}</option>`).join('')}</select></div>
+      <div><label for="aj-extrap">Extrapolabilidad del entorno</label><select id="aj-extrap">${['alta', 'media', 'baja'].map(v => `<option ${v === (ex.extrapolabilidad || 'media') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label for="aj-confl">Conflictos conocidos (n.º)</label><input id="aj-confl" type="number" min="0" max="50" value="${ex.conflictos || 0}"></div>
+      <div><label><input type="checkbox" id="aj-geof" ${(ex.geofisica ?? c.c4.geofisica > 0) ? 'checked' : ''}> Geofísica disponible en toda el área</label></div>
+    </div>
+    <label for="aj-nota">Nota del equipo</label><textarea id="aj-nota" rows="2" placeholder="Por qué se ajustó algo, qué falta conseguir…">${esc(ex.nota || '')}</textarea>
+  </div>
+  <div class="grid2">${['c1', 'c2', 'c3', 'c4', 'c5'].map(k => `
+    <div class="tarjeta comp" style="--c:${COLOR_C[k] || 'var(--malo)'}"><div class="suave">${NOMBRE_C[k]}</div><div class="v">${f2(c[k].valor)}</div><div class="suave">${resumen(k, c[k], e)}</div></div>`).join('')}
+  </div>
+  <div class="tarjeta"><h2>C1 · Cartas oficiales dentro del área</h2>${listaCartas(c.c1.detalle, true)}</div>
+  <div class="tarjeta"><h2>C2 · Entorno (anillo de ${Math.round(e.anilloKm)} km)</h2>
+    <p class="suave">Cartas del anillo: ${f2(c.c2.cartas)} · datos duros del anillo: ${f2(c.c2.duros?.valor)} · × extrapolabilidad «${esc(c.c2.extrapolabilidad)}» (${PARAM.extrapolabilidad[c.c2.extrapolabilidad]}).</p>
+    ${tablaDuros(c.c2.duros?.detalle)}${listaCartas(c.c2.detalle, false)}</div>
+  <div class="tarjeta"><h2>C3 · Antecedentes ubicados en el área (${c.c3.detalle.length})</h2>
+    <p class="suave">Suma de calidades ${f2(c.c3.suma)} frente a la saturación ${f2(c.c3.x0)} (crece con √área). Marca ✕ las que no corresponden: dejan de contar para todo el equipo.</p>
+    <div class="fila-flex" style="margin-bottom:8px"><button class="btn" id="b-agregar-ant" style="flex:0 0 auto">+ Agregar antecedente</button></div>
+    ${listaRefs(c.c3.detalle, ex.descartadas)}</div>
+  <div class="tarjeta"><h2>C4 · Datos duros dentro del área</h2>${tablaDuros(c.c4.detalle)}
+    <p class="suave">Las fuentes son las GDB publicadas. Las edades de tesis o papers (p. ej. planillas) aún no se cargan solas: súmalas como antecedente con «trae edades».</p></div>`;
+  $('#aj-escala').onchange = (ev) => A.fijarAjuste(seleccion, 'escala', Number(ev.target.value)).then(recalcular).catch(alerta);
+  $('#aj-extrap').onchange = (ev) => A.fijarAjuste(seleccion, 'extrapolabilidad', ev.target.value).then(recalcular).catch(alerta);
+  $('#aj-confl').onchange = (ev) => A.fijarAjuste(seleccion, 'conflictos', Math.max(0, Number(ev.target.value) || 0)).then(recalcular).catch(alerta);
+  $('#aj-geof').onchange = (ev) => A.fijarAjuste(seleccion, 'geofisica', ev.target.checked).then(recalcular).catch(alerta);
+  $('#aj-nota').onchange = (ev) => A.fijarAjuste(seleccion, 'nota', ev.target.value.slice(0, 1000)).catch(alerta);
+  $('#b-agregar-ant').onclick = () => abrirAntecedente(e.escala);
+  $('#ficha').querySelectorAll('[data-desc]').forEach(b => b.onclick = () => {
+    const activo = b.dataset.estado !== '1';
+    const motivo = activo ? (prompt('¿Por qué no corresponde? (opcional)') ?? null) : '';
+    if (motivo === null) return;
+    A.fijarDescarte(seleccion, b.dataset.desc, activo, motivo).then(recalcular).catch(alerta);
+  });
+  $('#ficha').querySelectorAll('[data-borrar]').forEach(b => b.onclick = () => {
+    if (confirm('¿Quitar este antecedente agregado a mano?')) A.borrarAntecedente(b.dataset.borrar).then(recalcular).catch(alerta);
+  });
+}
+
+function resumen(k, c, e) {
+  if (k === 'c1') return `${c.detalle.length} carta(s)${c.detalle.some(d => d.citada) ? ', algunas solo citadas' : ''}`;
+  if (k === 'c2') return `${c.detalle.length} carta(s) en el anillo`;
+  if (k === 'c3') return `${c.detalle.length} trabajo(s) distintos`;
+  if (k === 'c4') return Object.entries(c.detalle).map(([t, d]) => `${t.slice(0, 5)}. ${d.puntos}`).join(' · ') + (c.geofisica ? ' · +geofísica' : '');
+  return c.n ? `${c.n} conflicto(s) conocidos` : 'sin conflictos registrados';
+}
+function listaCartas(det, interna) {
+  if (!det.length) return '<p class="suave">Ninguna.</p>';
+  return `<ul class="lista">${det.map(d => `<li><span class="chip">${esc(d.id)}</span><span style="flex:1">${esc(d.titulo || '')}
+    <span class="suave">· ${escTxt(d.escala)}${d.anio ? ` · ${d.anio}` : ''} · cubre ${pct(d.cobertura)} · calidad ${f2(d.calidad)}${d.decae != null ? ` · distancia ×${f2(d.decae)}` : ''}${d.citada ? ' · <b>citada, sin huella: cobertura supuesta</b>' : ''}</span></span><span class="num">${f2(d.aporte)}</span></li>`).join('')}</ul>`;
+}
+function listaRefs(det, descartadas) {
+  const desc = new Set(descartadas || []);
+  // las descartadas no vienen en el detalle (no cuentan): se muestran al final para poder reactivarlas
+  const todas = [...det];
+  for (const r of inv.referencias) if (desc.has(r.id) && r.ubicacion?.[seleccion]) todas.push({ ...r, _id: r.id, aporte: 0, descartada: true });
+  for (const a of inv.andean) if (desc.has(a.id)) todas.push({ ...a, _id: a.id, aporte: 0, descartada: true });
+  if (!todas.length) return '<p class="suave">Ninguno todavía.</p>';
+  return `<ul class="lista">${todas.map(r => `<li class="${r.descartada ? 'descartada' : ''}">
+    <span class="chip">${esc(TIPO_TXT[r.tipo] || r.tipo)}</span>
+    <span style="flex:1">${esc(r.autores || r.cita || '')}${r.anio ? ` (${r.anio})` : ''}. ${esc(r.titulo || (r.texto || '').slice(0, 160))}
+      <span class="suave">${r.conf ? `· ubicación ${r.conf}` : ''}${r.citada_en?.length ? ` · citada en ${esc(r.citada_en.slice(0, 3).join(', '))}` : ''}${r.doi ? ` · doi ${esc(r.doi)}` : ''}${r.autorFicha ? ` · agregado por ${esc(r.autorFicha)}` : ''}</span></span>
+    <span class="num">${f2(r.aporte)}</span>
+    ${r.tipo === 'manual' || r.autorFicha != null ? `<button class="btn mini sec" data-borrar="${esc(r._id)}" title="Quitar">🗑</button>`
+      : `<button class="btn mini sec" data-desc="${esc(r._id)}" data-estado="${r.descartada ? 1 : 0}" title="${r.descartada ? 'Volver a contar' : 'No corresponde'}">${r.descartada ? '↺' : '✕'}</button>`}
+  </li>`).join('')}</ul>`;
+}
+function tablaDuros(det) {
+  if (!det || !Object.keys(det).length) return '';
+  return `<table><thead><tr><th>Tipo</th><th class="num">Puntos</th><th class="num">Celdas con dato</th><th class="num">Fracción</th><th class="num">Valor</th></tr></thead><tbody>
+    ${Object.entries(det).map(([t, d]) => `<tr><td>${t}</td><td class="num">${d.puntos}</td><td class="num">${d.celdasConDato} / ${d.celdas}</td><td class="num">${(d.fraccion * 100).toFixed(2)} %</td><td class="num">${f2(d.valor)}</td></tr>`).join('')}
+  </tbody></table>`;
+}
+
+// ------------------------------------------------------------------ antecedente manual
+function abrirAntecedente(E) {
+  const d = $('#d-antecedente'), f = $('#f-antecedente');
+  f.reset();
+  const leerForm = () => ({ cita: $('#a-cita').value.trim(), anio: Number($('#a-anio').value), tipo: $('#a-tipo').value,
+    escalaMapa: Number($('#a-escala').value), descripciones: $('#a-desc').value, edades: $('#a-edades').checked,
+    georref: $('#a-georref').checked, cobertura: Math.min(100, Math.max(1, Number($('#a-cob').value) || 100)) / 100 });
+  const act = () => { const r = leerForm(); $('#a-calidad').textContent = r.anio ? f2(calidadRubrica(r, E)) : '—'; };
+  f.oninput = act; act();
+  d.onclose = () => {
+    if (d.returnValue !== 'ok') return;
+    const r = leerForm(); if (!r.cita || !r.anio) return;
+    const datos = { ...r, autores: r.cita.split(/[(.]/)[0].trim(), titulo: r.cita, calidadManual: calidadRubrica(r, E), tipoOriginal: r.tipo, tipo: 'manual' };
+    const id = `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    A.agregarAntecedente(seleccion, id, datos).then(recalcular).catch(alerta);
+  };
+  d.showModal();
+}
+
+// ------------------------------------------------------------------ pesos
+function pesosUI() {
+  const cont = $('#sliders');
+  cont.innerHTML = ['c1', 'c2', 'c3', 'c4', 'c5'].map(k => `<div><label for="w-${k}">${NOMBRE_C[k]}: <b id="wv-${k}">${pesos[k].toFixed(2)}</b></label>
+    <input type="range" id="w-${k}" min="0" max="1" step="0.01" value="${pesos[k]}"></div>`).join('');
+  cont.oninput = (e) => { const k = e.target.id?.slice(2); if (!k) return; pesos[k] = Number(e.target.value); $(`#wv-${k}`).textContent = pesos[k].toFixed(2); pintar(); };
+  const pares = [['c1', 'c2'], ['c1', 'c3'], ['c1', 'c4'], ['c2', 'c3'], ['c2', 'c4'], ['c3', 'c4']];
+  $('#ahp').innerHTML = pares.map(([a, b], i) => `<div class="fila-flex" style="align-items:center;margin:4px 0">
+    <span style="flex:1 1 200px">${NOMBRE_C[a].slice(3)} <b>vs</b> ${NOMBRE_C[b].slice(3)}</span>
+    <select data-par="${i}" style="flex:0 1 260px">${[[5, `${a.toUpperCase()} mucho más`], [3, `${a.toUpperCase()} más`], [1, 'igual'], [1 / 3, `${b.toUpperCase()} más`], [1 / 5, `${b.toUpperCase()} mucho más`]]
+      .map(([v, t]) => `<option value="${v}" ${v === 1 ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`).join('') +
+    '<button class="btn sec" id="b-ahp" style="margin-top:6px">Calcular pesos desde la comparación</button>';
+  $('#b-ahp').onclick = () => {
+    // AHP: matriz recíproca → media geométrica por fila → normalizar; C5 no entra (es penalización)
+    const k = ['c1', 'c2', 'c3', 'c4'], M = k.map(() => k.map(() => 1));
+    document.querySelectorAll('#ahp select').forEach(s => { const [a, b] = pares[s.dataset.par].map(x => k.indexOf(x)); const v = Number(s.value); M[a][b] = v; M[b][a] = 1 / v; });
+    const g = M.map(f => Math.pow(f.reduce((p, x) => p * x, 1), 1 / k.length)), s = g.reduce((a, b) => a + b, 0);
+    k.forEach((c, i) => { pesos[c] = +(g[i] / s).toFixed(3); });
+    pesosUI(); pintar();
+  };
+}
+$('#b-guardar-perfil').onclick = () => {
+  const n = $('#nombre-perfil').value.trim(); if (!n) return alert('Ponle un nombre al perfil.');
+  A.guardarPerfil(n, { ...pesos }).then(() => { alert('Perfil guardado.'); pintar(); }).catch(alerta);
+};
+$('#b-pesos-defecto').onclick = () => { pesos = { ...PESOS_DEFECTO }; pesosUI(); pintar(); };
+
+// ------------------------------------------------------------------ equipo y datos
+async function conectar(manual = true) {
+  A.fijarConf({ autor: $('#cfg-autor').value.trim(), equipo: $('#cfg-equipo').value.trim() });
+  const est = $('#estado-equipo'), aviso = $('#aviso-modo');
+  try {
+    const r = await A.sincronizar();
+    if (r.modo === 'local') {
+      est.textContent = 'Sin código: los cambios quedan solo en este navegador.';
+      aviso.hidden = false; aviso.textContent = 'Modo local: lo que agregues no se comparte. Para trabajar en equipo, ingresa el código en «Equipo y datos».';
+    } else {
+      est.textContent = `Conectado como ${A.conf().autor || '(sin nombre)'}.${r.pendientes ? ` ${r.pendientes} cambio(s) esperan conexión.` : ''}`;
+      aviso.hidden = true;
+    }
+  } catch (e) {
+    est.textContent = e.status === 401 ? 'Código de equipo incorrecto.' : `Sin conexión con el servidor (${e.message}). Se usa la última copia guardada.`;
+    aviso.hidden = false; aviso.textContent = est.textContent;
+  }
+  recalcular();
+  if (manual) mostrar('ranking');
+}
+$('#b-conectar').onclick = () => conectar(true);
+
+$('#arch-proy').onchange = async (ev) => {
+  const file = ev.target.files[0]; if (!file) return;
+  const st = $('#estado-carga');
+  try {
+    const feats = await leerArchivo(file, Number($('#esc-proy').value));
+    if (!feats.length) throw new Error('No se encontraron polígonos');
+    for (const f of feats) await A.guardarProyecto(f.properties.id, f);
+    st.textContent = `${feats.length} proyecto(s) agregados: ${feats.map(f => f.properties.nombre).join(', ')}.`;
+    pintarMapa.encuadrado = false; recalcular();
+  } catch (e) { st.textContent = `No se pudo leer: ${e.message}`; }
+  ev.target.value = '';
+};
+
+function infoInventario() {
+  const n = (t) => inv.duros[t]?.filas.length ?? 0;
+  const ub = inv.referencias.filter(r => Object.keys(r.ubicacion || {}).length).length;
+  $('#info-inventario').innerHTML = `Generado el ${inv.generado.replace('T', ' ')} con <code>tools/precargar.py</code>.<br>
+    ${inv.cartas.length} cartas oficiales con huella · ${inv.referencias.length} referencias de ${new Set(inv.referencias.flatMap(r => r.citada_en || [])).size} cartas (${ub} ubicadas en algún proyecto por topónimo IGM) ·
+    ${inv.andean.length} artículos de Andean Geology · ${n('geocronologia')} dataciones, ${n('estructuras')} estructuras, ${n('fosiles')} fósiles y ${n('yacimientos')} yacimientos de las GDB publicadas (visor GeoChile).<br>
+    Fuentes: manifest de cartas-geologicas-sernageomin, PDF del RAG de Cartas, articulos.geojson de Andean Geology, topónimos del IGM (citar IGM). Versión de la app ${APP_VER}.`;
+}
+
+// ------------------------------------------------------------------ ayuda e instalar
+const leerLS = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const fijarLS = (k, v) => { try { localStorage.setItem(k, v); } catch { /* */ } };
+let paso = 0;
+function ayudaUI() {
+  const t = [...document.querySelectorAll('#tarjetas-ayuda > div')];
+  const ver = () => { t.forEach((d, i) => d.classList.toggle('activa', i === paso)); $('#puntos-ayuda').innerHTML = t.map((_, i) => `<i class="${i === paso ? 'activa' : ''}"></i>`).join(''); $('#ay-sig').textContent = paso === t.length - 1 ? 'Empezar' : 'Siguiente'; $('#ay-ant').style.visibility = paso ? 'visible' : 'hidden'; };
+  $('#ay-sig').onclick = () => { if (paso === t.length - 1) { $('#d-ayuda').close(); fijarLS('rankcomp.ayuda-vista', '1'); } else { paso++; ver(); } };
+  $('#ay-ant').onclick = () => { paso = Math.max(0, paso - 1); ver(); };
+  $('#b-ayuda').onclick = abrirAyuda; ver();
+}
+function abrirAyuda() { paso = 0; ayudaUI(); $('#d-ayuda').showModal(); }
+
+let promptInstalar = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); promptInstalar = e; mostrarBanner(); });
+function mostrarBanner() {
+  if (matchMedia('(display-mode: standalone)').matches) return;
+  try { if (sessionStorage.getItem('rankcomp.banner-cerrado')) return; } catch { /* */ }
+  $('#banner-instalar').style.display = 'flex';
+}
+async function instalar() {
+  if (promptInstalar) { promptInstalar.prompt(); await promptInstalar.userChoice; promptInstalar = null; $('#banner-instalar').style.display = 'none'; return; }
+  const ua = navigator.userAgent;
+  const pasos = /iPhone|iPad/.test(ua) ? ['Toca el botón Compartir (cuadrado con flecha) abajo.', 'Elige «Agregar a pantalla de inicio».', 'Confirma con «Agregar».']
+    : /SamsungBrowser/.test(ua) ? ['Toca el menú ☰ abajo a la derecha.', 'Elige «Agregar página a» → «Pantalla de inicio».']
+    : /Firefox/.test(ua) ? ['Abre el menú ⋮.', 'Elige «Instalar» o «Agregar a pantalla de inicio».']
+    : ['Abre el menú ⋮ del navegador (arriba a la derecha).', 'Elige «Instalar Ranking de compilaciones» o «Agregar a pantalla de inicio».', 'Confirma.'];
+  $('#pasos-instalar').innerHTML = pasos.map(p => `<li>${p}</li>`).join('');
+  $('#d-instalar').showModal();
+}
+function instalarUI() {
+  $('#b-instalar').onclick = instalar; $('#bi-instalar').onclick = instalar;
+  $('#bi-cerrar').onclick = () => { $('#banner-instalar').style.display = 'none'; try { sessionStorage.setItem('rankcomp.banner-cerrado', '1'); } catch { /* */ } };
+  if (!matchMedia('(display-mode: standalone)').matches && !/iPhone|iPad/.test(navigator.userAgent)) setTimeout(() => { if (!promptInstalar) mostrarBanner(); }, 4000);
+}
+const alerta = (e) => alert(`No se pudo guardar: ${e.message}`);
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+iniciar().catch(e => { document.querySelector('main').innerHTML = `<div class="tarjeta">No se pudieron cargar los datos: ${esc(e.message)}</div>`; });
