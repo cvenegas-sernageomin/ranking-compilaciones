@@ -1,8 +1,8 @@
 # ranking-compilaciones — notas para Claude
 
 PWA que rankea proyectos de mapas compilatorios con el IDC (C1 cobertura oficial, C2 entorno, C3 antecedentes,
-C4 datos duros, C5 conflictos). Sin publicar aún (destino: Pages `cvenegas-sernageomin/ranking-compilaciones` +
-Worker `ranking-compilaciones-api` en la cuenta geologiadechile). Ficha en memoria: `proyecto-ranking-compilaciones`.
+C4 datos duros, C5 conflictos). Worker `ranking-compilaciones-api` (cuenta geologiadechile, D1 `ranking-compilaciones`) en vivo; Pages
+`cvenegas-sernageomin/ranking-compilaciones` desde la rama `gh-pages` = `git subtree split --prefix app -b gh-pages`. Ficha en memoria: `proyecto-ranking-compilaciones`.
 
 ## Estructura
 - `app/` = lo que se publica (sin build). `idc.js` motor (mismo código en navegador y Node); `calc.js` Web Worker;
