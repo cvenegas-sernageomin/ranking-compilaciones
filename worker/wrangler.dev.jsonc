@@ -1,0 +1,8 @@
+{
+  // Solo `wrangler dev`: D1 simulado en .wrangler/state. Código de equipo de prueba: "prueba-local".
+  "name": "ranking-compilaciones-api-dev",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "d1_databases": [ { "binding": "DB", "database_name": "ranking-compilaciones-dev", "database_id": "local" } ],
+  "vars": { "EQUIPO_SHA256": "2a5c603615008ae766a8ebf3d8a090c773ae0006a1ab00d7ab0afd3fbb0407bf" }
+}

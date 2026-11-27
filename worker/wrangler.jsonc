@@ -1,0 +1,11 @@
+{
+  // Producción: cuenta geologiadechile (exportar XDG_CONFIG_HOME antes de wrangler; ver CLAUDE.md).
+  // database_id se completa tras `npx wrangler d1 create ranking-compilaciones`.
+  "name": "ranking-compilaciones-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "ranking-compilaciones", "database_id": "PENDIENTE" }
+  ]
+}

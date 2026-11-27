@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ranking de compilaciones</title>
+<meta name="description" content="Prioriza los proyectos de mapas compilatorios según el material disponible: cartas oficiales, entorno, antecedentes y datos duros.">
+<meta name="theme-color" content="#1d4e5f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+:root {
+  --fondo: #f6f5f1; --tarjeta: #ffffff; --texto: #1f2a30; --suave: #5d6b72; --borde: #dcd9d0;
+  --marca: #1d4e5f; --marca2: #c0702a; --ok: #2f7d4a; --malo: #a3392f;
+  --c1: #1d4e5f; --c2: #5b8c6a; --c3: #c0702a; --c4: #7b5aa6; --barra: #e9e6de;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fondo: #141a1d; --tarjeta: #1d2529; --texto: #e6e9ea; --suave: #9aa8ae; --borde: #33403f;
+    --marca: #6fb3c8; --marca2: #e0995a; --c1: #6fb3c8; --c2: #8fc39c; --c3: #e0995a; --c4: #b89ae0; --barra: #2b3539;
+  }
+}
+:root[data-theme="dark"] {
+  --fondo: #141a1d; --tarjeta: #1d2529; --texto: #e6e9ea; --suave: #9aa8ae; --borde: #33403f;
+  --marca: #6fb3c8; --marca2: #e0995a; --c1: #6fb3c8; --c2: #8fc39c; --c3: #e0995a; --c4: #b89ae0; --barra: #2b3539;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--fondo); color: var(--texto); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--marca); color: #fff; }
+:root[data-theme="dark"] header, :root:not([data-theme="light"]) header { color: #fff; }
+header h1 { font-size: 17px; margin: 0; flex: 1; font-weight: 600; }
+header button { background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 8px; padding: 6px 10px; font-size: 15px; cursor: pointer; }
+nav { display: flex; gap: 4px; padding: 8px 16px 0; overflow-x: auto; border-bottom: 1px solid var(--borde); background: var(--tarjeta); }
+nav button { border: 0; background: none; color: var(--suave); padding: 8px 12px; font-size: 15px; border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+nav button.activo { color: var(--texto); border-bottom-color: var(--marca2); font-weight: 600; }
+main { padding: 14px 16px 40px; max-width: 1180px; margin: 0 auto; }
+.vista { display: none; } .vista.activa { display: block; }
+.tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+h2 { font-size: 16px; margin: 0 0 8px; } h3 { font-size: 15px; margin: 14px 0 6px; }
+.suave { color: var(--suave); font-size: 13.5px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
+th { font-size: 12.5px; color: var(--suave); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+tr.fila { cursor: pointer; } tr.fila:hover { background: color-mix(in srgb, var(--marca) 7%, transparent); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.barra { height: 8px; border-radius: 4px; background: var(--barra); min-width: 46px; position: relative; overflow: hidden; }
+.barra > i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+.idc { font-weight: 700; font-size: 16px; }
+.rango { font-size: 12.5px; color: var(--suave); white-space: nowrap; }
+.empate { font-size: 11px; background: color-mix(in srgb, var(--marca2) 18%, transparent); color: var(--texto); border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
+.tabla-scroll { overflow-x: auto; }
+#mapa { height: calc(100vh - 170px); min-height: 380px; border-radius: 12px; border: 1px solid var(--borde); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.comp { border-left: 4px solid var(--c); padding-left: 10px; }
+.comp .v { font-size: 22px; font-weight: 700; }
+label { display: block; font-size: 13.5px; color: var(--suave); margin: 8px 0 3px; }
+input, select, textarea { width: 100%; font: inherit; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--borde); background: var(--fondo); color: var(--texto); }
+input[type=checkbox] { width: auto; } input[type=range] { padding: 0; }
+.btn { background: var(--marca); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
+.btn.sec { background: none; color: var(--marca); border: 1px solid var(--marca); }
+.btn.mini { padding: 3px 8px; font-size: 13px; }
+.fila-flex { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+.fila-flex > * { flex: 1 1 160px; }
+ul.lista { list-style: none; padding: 0; margin: 0; max-height: 420px; overflow-y: auto; }
+ul.lista li { padding: 6px 0; border-bottom: 1px solid var(--borde); font-size: 13.5px; display: flex; gap: 8px; align-items: start; }
+ul.lista li.descartada { opacity: .45; text-decoration: line-through; }
+.chip { font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: var(--barra); white-space: nowrap; }
+.aviso { padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--marca2) 15%, var(--tarjeta)); margin-bottom: 14px; font-size: 14px; }
+#banner-instalar { display: none; position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 3000; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 8px 12px; box-shadow: 0 4px 18px rgba(0,0,0,.2); gap: 8px; align-items: center; max-width: calc(100% - 32px); }
+dialog { border: 1px solid var(--borde); border-radius: 14px; background: var(--tarjeta); color: var(--texto); max-width: min(560px, calc(100% - 32px)); padding: 18px 20px; }
+dialog::backdrop { background: rgba(0,0,0,.4); }
+.tarjetas-ayuda > div { display: none; } .tarjetas-ayuda > div.activa { display: block; }
+.puntos-ayuda { display: flex; gap: 6px; justify-content: center; margin: 10px 0; } .puntos-ayuda i { width: 8px; height: 8px; border-radius: 50%; background: var(--borde); } .puntos-ayuda i.activa { background: var(--marca2); }
+.leyenda-c { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+#estado-calculo { font-size: 13px; color: var(--suave); margin-left: 8px; }
+.leaflet-container { background: var(--barra); }
+.etiqueta-proy { background: rgba(255,255,255,.88); border: 0; box-shadow: 0 1px 4px rgba(0,0,0,.3); font-weight: 600; font-size: 12px; padding: 2px 6px; color: #1f2a30; }
+.etiqueta-proy::before { display: none; }
+@media (max-width: 640px) {
+  .ocultar-movil { display: none; }
+  main { padding: 10px 16px 40px; }
+  #mapa { height: calc(100vh - 150px); }
+}
+</style>
+</head>
+<body>
+<div id="banner-instalar" role="status"><span>📲 Instala el Ranking como app</span><button class="btn mini" id="bi-instalar">Instalar</button><button class="btn mini sec" id="bi-cerrar" aria-label="Cerrar">✕</button></div>
+<header>
+  <h1>Ranking de compilaciones</h1>
+  <button id="b-instalar" title="Instalar como app">📲</button>
+  <button id="b-ayuda" title="¿Cómo se usa?">?</button>
+</header>
+<nav id="pestanas">
+  <button data-v="ranking" class="activo">Ranking</button>
+  <button data-v="mapa">Mapa</button>
+  <button data-v="proyecto">Proyecto</button>
+  <button data-v="pesos">Pesos</button>
+  <button data-v="ajustes">Equipo y datos</button>
+</nav>
+<main>
+  <div id="aviso-modo" class="aviso" hidden></div>
+
+  <section class="vista activa" id="v-ranking">
+    <div class="tarjeta">
+      <div class="fila-flex" style="align-items:center">
+        <div style="flex:2 1 260px"><h2 style="margin:0">Proyectos ordenados por el Índice de Disponibilidad para Compilación</h2>
+          <span class="suave">IDC = promedio ponderado de C1–C4, descontado por C5. Rango: el puesto en el 90 % de 1.000 sorteos de pesos (±30 %).</span></div>
+        <div style="flex:0 1 220px"><label for="sel-perfil">Perfil de pesos</label><select id="sel-perfil"></select></div>
+      </div>
+    </div>
+    <div class="tarjeta tabla-scroll">
+      <table id="t-ranking">
+        <thead><tr><th>#</th><th>Proyecto</th><th class="ocultar-movil">Escala</th>
+          <th title="Cobertura oficial interna"><span class="leyenda-c" style="background:var(--c1)"></span>C1</th>
+          <th title="Entorno extrapolable"><span class="leyenda-c" style="background:var(--c2)"></span>C2</th>
+          <th title="Antecedentes previos"><span class="leyenda-c" style="background:var(--c3)"></span>C3</th>
+          <th title="Datos duros"><span class="leyenda-c" style="background:var(--c4)"></span>C4</th>
+          <th class="num" title="Conflictos (penaliza)">C5</th><th class="num">IDC</th><th>Rango 90 %</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="suave" id="estado-calculo"></p>
+      <div class="fila-flex" style="margin-top:8px"><button class="btn sec" id="b-csv" style="flex:0 0 auto">Descargar CSV</button></div>
+    </div>
+    <div class="tarjeta suave">
+      <b>C1</b> cartas oficiales que cubren el área (escala, año, GDB) · <b>C2</b> cartas y datos del anillo que rodea el área, × extrapolabilidad ·
+      <b>C3</b> antecedentes ubicados en el área, ponderados por tipo, año y confianza, con rendimiento decreciente ·
+      <b>C4</b> fracción de celdas (1 cm a la escala del proyecto) con edades, estructuras, fósiles o yacimientos, calibrada con 84 cartas publicadas ·
+      <b>C5</b> conflictos conocidos. Ver «Equipo y datos» → Metodología.
+    </div>
+  </section>
+
+  <section class="vista" id="v-mapa">
+    <div id="mapa"></div>
+  </section>
+
+  <section class="vista" id="v-proyecto">
+    <div class="tarjeta"><div class="fila-flex" style="align-items:center">
+      <div style="flex:2 1 240px"><label for="sel-proyecto">Proyecto</label><select id="sel-proyecto"></select></div>
+      <div style="flex:0 1 120px"><div class="suave">IDC</div><div class="idc" id="f-idc">—</div></div>
+      <div style="flex:0 1 160px"><div class="suave">Puesto</div><div id="f-puesto">—</div></div>
+    </div></div>
+    <div id="ficha"></div>
+  </section>
+
+  <section class="vista" id="v-pesos">
+    <div class="tarjeta">
+      <h2>Pesos de los componentes</h2>
+      <p class="suave">Mueve los deslizadores o responde la comparación por pares. El ranking se recalcula al instante. Guarda el perfil para que el equipo lo use.</p>
+      <div class="grid2" id="sliders"></div>
+      <h3>Comparación por pares (opcional)</h3>
+      <p class="suave">Para cada par, ¿cuál importa más para decidir qué compilar primero? 1 = igual; 3 = moderadamente más; 5 = mucho más.</p>
+      <div id="ahp"></div>
+      <div class="fila-flex" style="margin-top:12px">
+        <div><label for="nombre-perfil">Nombre del perfil</label><input id="nombre-perfil" placeholder="p. ej. Consenso equipo 2026-12"></div>
+        <button class="btn" id="b-guardar-perfil" style="flex:0 0 auto">Guardar perfil</button>
+        <button class="btn sec" id="b-pesos-defecto" style="flex:0 0 auto">Volver a los pesos por defecto</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="vista" id="v-ajustes">
+    <div class="tarjeta">
+      <h2>Equipo</h2>
+      <p class="suave">Con el código de equipo, lo que agregues (antecedentes, descartes, escalas, perfiles) se comparte con todos. Sin código queda solo en este navegador.</p>
+      <div class="fila-flex">
+        <div><label for="cfg-autor">Tu nombre corto</label><input id="cfg-autor" placeholder="p. ej. C. Venegas"></div>
+        <div><label for="cfg-equipo">Código de equipo</label><input id="cfg-equipo" type="password" autocomplete="off"></div>
+        <button class="btn" id="b-conectar" style="flex:0 0 auto">Conectar</button>
+      </div>
+      <p class="suave" id="estado-equipo"></p>
+    </div>
+    <div class="tarjeta">
+      <h2>Agregar proyectos</h2>
+      <p class="suave">KMZ, KML o GeoJSON. En un KMZ cada carpeta es un proyecto y cada hoja suelta, otro. La escala se ajusta después en la ficha.</p>
+      <div class="fila-flex">
+        <div><label for="arch-proy">Archivo</label><input type="file" id="arch-proy" accept=".kmz,.kml,.geojson,.json"></div>
+        <div style="flex:0 1 160px"><label for="esc-proy">Escala por defecto</label><select id="esc-proy"><option value="50000">1:50.000</option><option value="100000" selected>1:100.000</option><option value="250000">1:250.000</option></select></div>
+      </div>
+      <p class="suave" id="estado-carga"></p>
+    </div>
+    <div class="tarjeta">
+      <h2>Datos precargados</h2>
+      <div id="info-inventario" class="suave"></div>
+      <h3>Metodología</h3>
+      <p class="suave">El documento con los criterios, fórmulas, supuestos y límites está en <a href="metodologia.html">metodologia.html</a>.</p>
+    </div>
+  </section>
+</main>
+
+<dialog id="d-antecedente">
+  <form method="dialog" id="f-antecedente">
+    <h2>Agregar antecedente</h2>
+    <label for="a-cita">Cita (autores, año, título)</label><textarea id="a-cita" rows="2" required></textarea>
+    <div class="fila-flex">
+      <div><label for="a-anio">Año</label><input id="a-anio" type="number" min="1850" max="2100" required></div>
+      <div><label for="a-tipo">Tipo</label><select id="a-tipo">
+        <option value="carta_oficial">Carta o mapa oficial</option><option value="articulo">Artículo en revista</option>
+        <option value="tesis">Tesis o memoria</option><option value="informe">Informe (inédito o interno)</option>
+        <option value="congreso">Resumen de congreso</option><option value="otro">Otro</option></select></div>
+    </div>
+    <div class="fila-flex">
+      <div><label for="a-escala">Mapa que incluye</label><select id="a-escala">
+        <option value="0">Sin mapa</option><option value="25000">1:25.000 o más detalle</option><option value="50000">1:50.000</option>
+        <option value="100000">1:100.000</option><option value="250000">1:250.000</option><option value="1000000">Menos detalle</option></select></div>
+      <div><label for="a-cob">Parte del área que cubre (%)</label><input id="a-cob" type="number" min="1" max="100" value="100"></div>
+    </div>
+    <div class="fila-flex">
+      <div><label for="a-desc">Descripciones de unidades</label><select id="a-desc"><option value="no">No</option><option value="parcial">Parciales</option><option value="completa">Completas</option></select></div>
+      <div><label><input type="checkbox" id="a-edades"> Trae edades (radiométricas o fósiles)</label>
+           <label><input type="checkbox" id="a-georref"> Mapa georreferenciado o en SIG</label></div>
+    </div>
+    <p class="suave">Calidad según la rúbrica: <b id="a-calidad">—</b></p>
+    <div class="fila-flex"><button class="btn" value="ok" style="flex:0 0 auto">Agregar</button><button class="btn sec" value="cancelar" formnovalidate style="flex:0 0 auto">Cancelar</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-ayuda">
+  <div class="tarjetas-ayuda" id="tarjetas-ayuda">
+    <div><h2>¿Para qué sirve?</h2><p>Ordena los proyectos de mapas compilatorios según cuánto material confiable hay para hacerlos. Más trabajos previos no siempre significa más calidad: cada fuente se pondera.</p></div>
+    <div><h2>Lo que ya viene cargado</h2><p>Cartas oficiales georreferenciadas, referencias de las cartas vecinas ubicadas por topónimos IGM, artículos de Andean Geology y edades, estructuras, fósiles y yacimientos de las GDB publicadas.</p></div>
+    <div><h2>Lo que agrega el equipo</h2><p>En «Proyecto»: descarta referencias que no corresponden, agrega tesis, informes inéditos o planillas con su rúbrica, y ajusta la escala, la extrapolabilidad del entorno y los conflictos conocidos.</p></div>
+    <div><h2>Pesos y robustez</h2><p>En «Pesos» el equipo acuerda cuánto vale cada componente. El rango 90 % dice si el puesto es firme o si depende de los pesos: si dos proyectos se cruzan, es empate.</p></div>
+  </div>
+  <div class="puntos-ayuda" id="puntos-ayuda"></div>
+  <div class="fila-flex"><button class="btn sec" id="ay-ant" style="flex:0 0 auto">Anterior</button><button class="btn" id="ay-sig" style="flex:0 0 auto">Siguiente</button></div>
+</dialog>
+
+<dialog id="d-instalar">
+  <h2>Instalar como app</h2>
+  <ol id="pasos-instalar"></ol>
+  <form method="dialog"><button class="btn">Entendido</button></form>
+</dialog>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

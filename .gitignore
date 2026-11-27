@@ -1,0 +1,6 @@
+node_modules/
+worker/.wrangler/
+worker/.secretos.local
+__pycache__/
+*.pyc
+datos/cache_toponimos.json

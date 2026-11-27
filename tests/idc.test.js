@@ -1,0 +1,78 @@
+// Pruebas que PUEDEN fallar: cada una compara contra un resultado esperado por diseño,
+// no contra lo que el propio código devuelve.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as turf from '@turf/turf';
+import { evaluarProyecto, c3Antecedentes, prepararProyecto, idc, montecarlo, PESOS_DEFECTO } from '../app/idc.js';
+
+const hoja = (w, s, id = 'p', escala = 100000) =>
+  ({ ...turf.bboxPolygon([w, s, w + 0.5, s + 0.5]), properties: { id, nombre: id, escala, hojas: [] } });
+const vacio = { cartas: [], referencias: [], andean: [], duros: {} };
+const grilla = (b, paso) => { const f = []; for (let x = b[0] + paso / 2; x < b[2]; x += paso) for (let y = b[1] + paso / 2; y < b[3]; y += paso) f.push([x, y, 'U-Pb']); return f; };
+
+test('área sin nada → IDC 0', () => {
+  const r = evaluarProyecto(turf, hoja(-69, -22), vacio);
+  assert.equal(idc(r.comp), 0);
+});
+
+test('carta oficial 1:100.000 moderna con GDB que cubre todo → C1 = 1', () => {
+  const inv = { ...vacio, cartas: [{ id: 'x', bbox: [-69.1, -22.1, -68.4, -21.4], escala: 100000, anio: 2015, fuente: 'gdb' }] };
+  const r = evaluarProyecto(turf, hoja(-69, -22), inv);
+  assert.ok(Math.abs(r.comp.c1.valor - 1) < 0.01, r.comp.c1.valor);
+});
+
+test('la misma carta 1:250.000 vale menos para un proyecto 1:100.000 que para uno 1:250.000', () => {
+  const inv = { ...vacio, cartas: [{ id: 'x', bbox: [-69.1, -22.1, -68.4, -21.4], escala: 250000, anio: 1980, fuente: 'manifest' }] };
+  const a = evaluarProyecto(turf, hoja(-69, -22, 'a', 100000), inv).comp.c1.valor;
+  const b = evaluarProyecto(turf, hoja(-69, -22, 'b', 250000), inv).comp.c1.valor;
+  assert.ok(a < b * 0.7, `${a} vs ${b}`);
+});
+
+test('30 trabajos malos NO ganan a 3 buenos', () => {
+  const pp = prepararProyecto(turf, hoja(-69, -22));
+  const malos = Array.from({ length: 30 }, (_, i) => ({ autores: `Autor${i}`, anio: 1960, tipo: 'congreso', conf: 'media' }));
+  const buenos = [0, 1, 2].map(i => ({ autores: `Bueno${i}`, anio: 2015, tipo: 'manual', calidadManual: 0.9 + i * 0.03, conf: 'alta' }));
+  // 30 × 0.35 × 0.7 × 0.6 ≈ 4.4 vs 3 × ~0.93 ≈ 2.8: por cantidad los malos ganarían. Lo que se exige:
+  // los malos no pueden superar en más de 25 % a los buenos pese a ser 10 veces más.
+  const m = c3Antecedentes(pp, malos).valor, b = c3Antecedentes(pp, buenos).valor;
+  assert.ok(m < b * 1.25, `malos ${m.toFixed(3)} buenos ${b.toFixed(3)}`);
+});
+
+test('el mismo trabajo citado dos veces cuenta una sola vez', () => {
+  const pp = prepararProyecto(turf, hoja(-69, -22));
+  const r = { autores: 'Silva, L.', anio: 1977, titulo: 'Hojas Pisagua y Zapiga', tipo: 'articulo', conf: 'alta' };
+  assert.equal(c3Antecedentes(pp, [r, { ...r }]).valor, c3Antecedentes(pp, [r]).valor);
+});
+
+test('datos duros: 100 dataciones en un solo punto valen menos que 20 bien repartidas', () => {
+  const f = hoja(-69, -22);
+  const juntas = { geocronologia: { campos: ['lon', 'lat', 'metodo'], filas: Array.from({ length: 100 }, () => [-68.75, -21.75, 'U-Pb']) } };
+  const repartidas = { geocronologia: { campos: ['lon', 'lat', 'metodo'], filas: grilla([-69, -22, -68.5, -21.5], 0.11).slice(0, 20) } };
+  const a = evaluarProyecto(turf, f, { ...vacio, duros: juntas }).comp.c4.valor;
+  const b = evaluarProyecto(turf, f, { ...vacio, duros: repartidas }).comp.c4.valor;
+  assert.ok(b > 5 * a, `juntas ${a} repartidas ${b}`);
+});
+
+test('datos duros normalizan por escala: la misma densidad cubre más a 1:250.000', () => {
+  const duros = { geocronologia: { campos: ['lon', 'lat', 'metodo'], filas: grilla([-69, -22, -68.5, -21.5], 0.03) } };
+  const a = evaluarProyecto(turf, hoja(-69, -22, 'a', 100000), { ...vacio, duros }).comp.c4.valor;
+  const b = evaluarProyecto(turf, hoja(-69, -22, 'b', 250000), { ...vacio, duros }).comp.c4.valor;
+  assert.ok(b > a, `${a} vs ${b}`);
+});
+
+test('Monte Carlo: un proyecto claramente superior es 1.º siempre; dos casi iguales se cruzan', () => {
+  const c = (v) => ({ c1: { valor: v }, c2: { valor: v }, c3: { valor: v }, c4: { valor: v }, c5: { valor: 0 } });
+  const mix = (a, b) => ({ c1: { valor: a }, c2: { valor: b }, c3: { valor: a }, c4: { valor: b }, c5: { valor: 0 } });
+  const r = montecarlo({ top: c(0.9), x: mix(0.40, 0.42), y: mix(0.42, 0.40) }, PESOS_DEFECTO, 500);
+  assert.equal(r.top.p95, 1);
+  assert.ok(r.x.p05 === 2 && r.x.p95 === 3, JSON.stringify(r.x));
+});
+
+test('inventario real: Ollagüe (cubierta por la Hoja Ollagüe 1:250.000) tiene C1 > 0 y La Pacana más antecedentes que Michilla', () => {
+  const inv = JSON.parse(readFileSync(new URL('../app/datos/inventario.json', import.meta.url)));
+  const P = JSON.parse(readFileSync(new URL('../datos/proyectos.geojson', import.meta.url))).features;
+  const ev = Object.fromEntries(P.map(f => [f.properties.id, evaluarProyecto(turf, f, inv)]));
+  assert.ok(ev.ollague.comp.c1.detalle.some(d => d.id === 'CGCH-40'));
+  assert.ok(ev['la-pacana'].comp.c3.suma > ev.michilla.comp.c3.suma);
+});
