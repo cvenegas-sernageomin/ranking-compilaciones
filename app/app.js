@@ -2,7 +2,7 @@ import { idc, montecarlo, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js'
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v2';
+const APP_VER = 'v3';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);
@@ -98,6 +98,8 @@ function pintar() {
   if (vistaActual === 'ranking') pintarRanking();
   if (vistaActual === 'mapa') pintarMapa();
   if (vistaActual === 'proyecto') pintarFicha();
+  if (vistaActual === 'bitacora') pintarBitacora();
+  if (vistaActual === 'ajustes') pintarAccesos();
 }
 
 function barra(v, color) { return `<div class="barra" title="${f2(v)}"><i style="width:${Math.round(v * 100)}%;background:${color}"></i></div>`; }
@@ -115,6 +117,7 @@ function pintarRanking() {
       <td class="rango">${f.mc.p05 === f.mc.p95 ? `${f.mc.p05}.º firme` : `${f.mc.p05}.º–${f.mc.p95}.º`}${f.empate.length ? `<span class="empate" title="Se cruza con ${esc(f.empate.join(', '))}">empate</span>` : ''}</td>
     </tr>`).join('');
   $('#t-ranking tbody').onclick = (e) => { const tr = e.target.closest('tr'); if (tr) { seleccion = tr.dataset.pid; mostrar('proyecto'); } };
+  pintarCongelados();
   const sel = $('#sel-perfil'), perfiles = A.actual().perfiles;
   const actualTxt = JSON.stringify(pesos);
   sel.innerHTML = `<option value="">Pesos actuales</option><option value="__def">Por defecto</option>` +
@@ -126,16 +129,64 @@ function pintarRanking() {
   };
 }
 
-$('#b-csv').onclick = () => {
-  const filas = ranking();
+// Fila compacta (la que se congela y la que va al CSV): sin el detalle de cada componente.
+const compacta = (f) => ({ id: f.id, nombre: f.nombre, escala: f.escala, areaKm2: Math.round(f.areaKm2), puesto: f.puesto, v: +f.v.toFixed(4),
+  p05: f.mc.p05, p95: f.mc.p95, comp: { c1: +f.comp.c1.valor.toFixed(4), c2: +f.comp.c2.valor.toFixed(4), c3: +f.comp.c3.valor.toFixed(4), c4: +f.comp.c4.valor.toFixed(4), c5: f.comp.c5.n || 0 } });
+function descargarCSV(filas, ps, nombre) {
   const cab = ['puesto', 'proyecto', 'escala', 'area_km2', 'C1', 'C2', 'C3', 'C4', 'conflictos', 'IDC', 'puesto_p05', 'puesto_p95', 'pesos'];
-  const csv = [cab.join(';'), ...filas.map(f => [f.puesto, f.nombre, f.escala, Math.round(f.areaKm2),
-    ...['c1', 'c2', 'c3', 'c4'].map(c => f2(f.comp[c].valor)), f.comp.c5.n || 0, f2(f.v), f.mc.p05, f.mc.p95,
-    Object.entries(pesos).map(([k, v]) => `${k}=${v.toFixed(2)}`).join(' ')].map(x => `"${String(x).replace(/"/g, '""')}"`).join(';'))].join('\n');
+  const csv = [cab.join(';'), ...filas.map(f => [f.puesto, f.nombre, f.escala, f.areaKm2,
+    ...['c1', 'c2', 'c3', 'c4'].map(c => f2(f.comp[c])), f.comp.c5, f2(f.v), f.p05, f.p95,
+    Object.entries(ps).map(([k, v]) => `${k}=${v.toFixed(2)}`).join(' ')].map(x => `"${String(x).replace(/"/g, '""')}"`).join(';'))].join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
-  a.download = `ranking-compilaciones-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  a.download = `${nombre}.csv`; a.click();
+}
+$('#b-csv').onclick = () => descargarCSV(ranking().map(compacta), pesos, `ranking-compilaciones-${new Date().toISOString().slice(0, 10)}`);
+
+// ------------------------------------------------------------------ rankings congelados
+const fecha = (t) => new Date(t).toLocaleString('es-CL', { dateStyle: 'medium', timeStyle: 'short' });
+const slug = (t) => t.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+function pintarCongelados() {
+  const rs = A.actual().rankings || [];
+  $('#lista-rankings').innerHTML = rs.length ? rs.map(r => `<li><span style="flex:1"><b>${esc(r.nombre)}</b>
+      <span class="suave">· ${fecha(r.ts)}${r.autor ? ` · ${esc(r.autor)}` : ''} · 1.º ${esc(r.filas[0]?.nombre || '')}${r.nota ? ` · ${esc(r.nota.slice(0, 120))}` : ''}</span></span>
+      <button class="btn mini sec" data-ver="${esc(r.id)}">Ver</button></li>`).join('')
+    : '<li class="suave">Ninguno todavía. Cuando el ranking esté acordado, la jefatura lo congela aquí.</li>';
+  $('#lista-rankings').onclick = (e) => { const b = e.target.closest('[data-ver]'); if (b) verCongelado(b.dataset.ver); };
+}
+$('#b-congelar').onclick = async () => {
+  if (pendientes.size) return alert('Espera a que termine el cálculo.');
+  const filas = ranking(); if (!filas.length) return;
+  const nombre = prompt('Nombre del ranking (p. ej. «Priorización 2027, comité 12-12-2026»):'); if (!nombre?.trim()) return;
+  const nota = prompt('Nota o acuerdo (opcional):') ?? '';
+  const perfil = A.actual().perfiles.find(p => JSON.stringify(p.pesos) === JSON.stringify(pesos))?.nombre || '';
+  try {
+    await A.congelarRanking({ nombre: nombre.trim(), nota, pesos: { ...pesos }, filas: filas.map(compacta),
+      meta: { perfil, inventario: inv.generado, app: APP_VER, antecedentesEquipo: A.actual().antecedentes.length, descartes: A.actual().descartes.length } });
+    pintar();
+  } catch (e) { alerta(e); }
 };
+function verCongelado(rid) {
+  const r = (A.actual().rankings || []).find(x => x.id === rid); if (!r) return;
+  const hoy = Object.fromEntries(ranking().map(f => [f.id, f.puesto]));
+  $('#dr-titulo').textContent = r.nombre;
+  $('#dr-meta').innerHTML = `Congelado el ${fecha(r.ts)}${r.autor ? ` por ${esc(r.autor)}` : ''}. Pesos: ${Object.entries(r.pesos).map(([k, v]) => `${k.toUpperCase()} ${v.toFixed(2)}`).join(' · ')}${r.meta?.perfil ? ` (perfil «${esc(r.meta.perfil)}»)` : ''}.
+    ${r.meta?.antecedentesEquipo != null ? `En ese momento: ${r.meta.antecedentesEquipo} antecedentes del equipo y ${r.meta.descartes} descartes; inventario del ${esc(String(r.meta.inventario || '').slice(0, 10))}.` : ''}
+    ${r.nota ? `<br><b>Nota:</b> ${esc(r.nota)}` : ''}<br>«Hoy» es el puesto con los datos y pesos que tienes ahora en pantalla.`;
+  $('#dr-tabla tbody').innerHTML = r.filas.map(f => {
+    const h = hoy[f.id], d = h ? f.puesto - h : null;
+    return `<tr><td class="num">${f.puesto}</td><td>${esc(f.nombre)}</td><td class="num">${f2(f.v)}</td><td class="rango">${f.p05 === f.p95 ? `${f.p05}.º firme` : `${f.p05}.º–${f.p95}.º`}</td>
+      <td class="num">${h ?? '—'}</td><td class="num">${d ? `<span class="${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>` : d === 0 ? '=' : 'ya no está'}</td></tr>`;
+  }).join('');
+  $('#dr-usar').onclick = () => { pesos = { ...r.pesos }; pesosUI(); $('#d-ranking').close(); pintar(); };
+  $('#dr-csv').onclick = () => descargarCSV(r.filas, r.pesos, `ranking-${slug(r.nombre)}`);
+  $('#dr-borrar').hidden = !A.esJefe();
+  $('#dr-borrar').onclick = async () => {
+    if (!confirm(`¿Borrar el ranking congelado «${r.nombre}»? Queda registrado en la bitácora.`)) return;
+    try { await A.borrarRanking(r.id); $('#d-ranking').close(); pintar(); } catch (e) { alerta(e); }
+  };
+  $('#d-ranking').showModal();
+}
 
 // ------------------------------------------------------------------ mapa
 let mapa = null, capas = {};
@@ -223,17 +274,23 @@ function pintarFicha() {
     ${listaRefs(c.c3.detalle, ex.descartadas)}</div>
   <div class="tarjeta"><h2>C4 · Datos puntuales dentro del área</h2>${tablaDuros(c.c4.detalle)}
     <p class="suave">Las fuentes son las GDB publicadas. Las edades de tesis o papers (p. ej. planillas) aún no se cargan solas: súmalas como antecedente con «trae edades».</p></div>`;
+  if (!A.puede(seleccion)) {
+    $('#ficha').querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
+    $('#ficha').querySelectorAll('[data-desc], [data-borrar], #b-agregar-ant').forEach(el => el.remove());
+    $('#ficha').insertAdjacentHTML('afterbegin', `<div class="aviso">Solo lectura: tu código permite editar ${esc(nombresDe(A.yo().pids))}.</div>`);
+  }
   $('#aj-escala').onchange = (ev) => A.fijarAjuste(seleccion, 'escala', Number(ev.target.value)).then(recalcular).catch(alerta);
   $('#aj-extrap').onchange = (ev) => A.fijarAjuste(seleccion, 'extrapolabilidad', ev.target.value).then(recalcular).catch(alerta);
   $('#aj-confl').onchange = (ev) => A.fijarAjuste(seleccion, 'conflictos', Math.max(0, Number(ev.target.value) || 0)).then(recalcular).catch(alerta);
   $('#aj-geof').onchange = (ev) => A.fijarAjuste(seleccion, 'geofisica', ev.target.checked).then(recalcular).catch(alerta);
   $('#aj-nota').onchange = (ev) => A.fijarAjuste(seleccion, 'nota', ev.target.value.slice(0, 1000)).catch(alerta);
-  $('#b-agregar-ant').onclick = () => abrirAntecedente(e.escala);
+  if ($('#b-agregar-ant')) $('#b-agregar-ant').onclick = () => abrirAntecedente(e.escala);
   $('#ficha').querySelectorAll('[data-desc]').forEach(b => b.onclick = () => {
     const activo = b.dataset.estado !== '1';
     const motivo = activo ? (prompt('¿Por qué no corresponde? (opcional)') ?? null) : '';
     if (motivo === null) return;
-    A.fijarDescarte(seleccion, b.dataset.desc, activo, motivo).then(recalcular).catch(alerta);
+    const cita = b.closest('li')?.querySelector('span[style]')?.firstChild?.textContent?.trim().slice(0, 200) || '';
+    A.fijarDescarte(seleccion, b.dataset.desc, activo, motivo, cita).then(recalcular).catch(alerta);
   });
   $('#ficha').querySelectorAll('[data-borrar]').forEach(b => b.onclick = () => {
     if (confirm('¿Quitar este antecedente agregado a mano?')) A.borrarAntecedente(b.dataset.borrar).then(recalcular).catch(alerta);
@@ -331,17 +388,100 @@ async function conectar(manual = true) {
       est.textContent = 'Sin código: los cambios quedan solo en este navegador.';
       aviso.hidden = false; aviso.textContent = 'Modo local: lo que agregues no se comparte. Para trabajar en equipo, ingresa el código en «Equipo y datos».';
     } else {
-      est.textContent = `Conectado como ${A.conf().autor || '(sin nombre)'}.${r.pendientes ? ` ${r.pendientes} cambio(s) esperan conexión.` : ''}`;
+      const y = A.yo();
+      est.textContent = `Conectado como ${y.nombre || '(sin nombre)'} · ${y.rol === 'jefe' ? 'jefatura: puedes editar todo, crear códigos y congelar rankings'
+        : `jefe de proyecto: editas ${nombresDe(y.pids)}`}.${r.pendientes ? ` ${r.pendientes} cambio(s) esperan conexión.` : ''}`;
       aviso.hidden = true;
     }
   } catch (e) {
     est.textContent = e.status === 401 ? 'Código de equipo incorrecto.' : `Sin conexión con el servidor (${e.message}). Se usa la última copia guardada.`;
     aviso.hidden = false; aviso.textContent = est.textContent;
   }
+  aplicarRol(); insignia(); accesosCache = null;
   recalcular();
   if (manual) mostrar('ranking');
 }
+const nombreDe = (pid) => proyectos().find(f => f.properties.id === pid)?.properties.nombre || pid;
+const nombresDe = (pids) => pids === '*' ? 'todos los proyectos' : (pids || []).map(nombreDe).join(', ') || 'ningún proyecto';
+function aplicarRol() {
+  const jefe = A.esJefe(), equipo = !!A.conf().equipo;
+  document.querySelectorAll('.solo-jefe').forEach(el => { el.hidden = !jefe; });
+  $('#c-accesos').hidden = !(jefe && equipo);
+  $('#aviso-perfil').hidden = jefe;
+  $('#campo-autor').hidden = equipo && !jefe;
+}
+
+// ------------------------------------------------------------------ bitácora
+const K_VISTO = 'rankcomp.bit-visto';
+const visto = () => Number(leerLS(K_VISTO)) || 0;
+let bitExtra = [];              // páginas antiguas traídas con «cargar más»
+function insignia() {
+  const yoN = A.yo().nombre, v = visto();
+  const n = (A.actual().bitacora || []).filter(b => b.n > v && b.autor !== yoN).length;
+  $('#ins-bitacora').textContent = n ? (n > 99 ? '99+' : n) : '';
+}
+function pintarBitacora() {
+  const todas = [...(A.actual().bitacora || []), ...bitExtra];
+  const sp = $('#bit-proy'), sa = $('#bit-autor'), vp = sp.value, va = sa.value;
+  const pids = [...new Set(todas.map(b => b.pid).filter(Boolean))], autores = [...new Set(todas.map(b => b.autor).filter(Boolean))].sort();
+  sp.innerHTML = `<option value="">Todos</option><option value="__gen" ${vp === '__gen' ? 'selected' : ''}>Generales (pesos, rankings, códigos)</option>` +
+    pids.map(p => `<option value="${esc(p)}" ${p === vp ? 'selected' : ''}>${esc(nombreDe(p))}</option>`).join('');
+  sa.innerHTML = `<option value="">Todas</option>` + autores.map(a => `<option ${a === va ? 'selected' : ''}>${esc(a)}</option>`).join('');
+  const v = visto(), solo = $('#bit-nuevo').checked;
+  const filas = todas.filter(b => (!vp || (vp === '__gen' ? !b.pid : b.pid === vp)) && (!va || b.autor === va) && (!solo || (b.n > v && b.autor !== A.yo().nombre)));
+  const yoN = A.yo().nombre;
+  $('#lista-bitacora').innerHTML = filas.map(b => `<li class="${b.n > v && b.autor !== yoN ? 'nuevo' : ''}"><span class="chip">${fecha(b.ts)}</span>
+    <span style="flex:1"><b>${esc(b.autor || '¿?')}</b>${b.rol === 'jefe' ? ' <span class="suave">(jefatura)</span>' : ''} ${esc(b.accion)}${b.pid ? ` en <a href="#" data-pid="${esc(b.pid)}">${esc(nombreDe(b.pid))}</a>` : ''}
+    <span class="suave">· ${esc(b.detalle || '')}</span></span></li>`).join('');
+  $('#bit-vacia').hidden = !!todas.length;
+  const ultima = todas[todas.length - 1];
+  $('#b-bit-mas').hidden = !(A.conf().equipo && todas.length >= 300 && ultima);
+  $('#b-bit-mas').onclick = async () => { try { bitExtra.push(...await A.bitacoraMas(ultima.n)); pintarBitacora(); } catch (e) { alerta(e); } };
+  $('#lista-bitacora').onclick = (e) => { const a = e.target.closest('[data-pid]'); if (a) { e.preventDefault(); seleccion = a.dataset.pid; mostrar('proyecto'); } };
+}
+['#bit-proy', '#bit-autor', '#bit-nuevo'].forEach(s => { $(s).onchange = pintarBitacora; });
+$('#b-visto').onclick = () => { const m = Math.max(0, ...(A.actual().bitacora || []).map(b => b.n)); fijarLS(K_VISTO, String(m)); insignia(); pintarBitacora(); };
+
+// ------------------------------------------------------------------ jefatura: códigos de acceso
+let accesosCache = null;
+async function pintarAccesos(forzar = false) {
+  if ($('#c-accesos').hidden) return;
+  if (!$('#acc-pids').children.length) $('#acc-pids').innerHTML = proyectos().map(f => `<label><input type="checkbox" value="${esc(f.properties.id)}"> ${esc(f.properties.nombre)}</label>`).join('');
+  if (!accesosCache || forzar) { try { accesosCache = await A.listarAccesos(); } catch (e) { $('#lista-accesos').innerHTML = `<li class="suave">No se pudo leer: ${esc(e.message)}</li>`; return; } }
+  $('#lista-accesos').innerHTML = accesosCache.length ? accesosCache.map(a => `<li class="${a.activo ? '' : 'descartada'}"><span style="flex:1"><b>${esc(a.nombre)}</b>
+      <span class="suave">· ${esc(nombresDe(a.pids))} · creado ${fecha(a.ts)}${a.activo ? '' : ' · revocado'}</span></span>
+      ${a.activo ? `<button class="btn mini sec" data-revocar="${esc(a.id)}">Revocar</button>` : ''}</li>`).join('')
+    : '<li class="suave">Ninguno todavía.</li>';
+  $('#lista-accesos').onclick = async (e) => {
+    const b = e.target.closest('[data-revocar]'); if (!b) return;
+    const a = accesosCache.find(x => x.id === b.dataset.revocar);
+    if (!confirm(`¿Revocar el código de ${a.nombre}? Deja de poder entrar; lo que agregó se mantiene.`)) return;
+    try { await A.revocarAcceso(a.id); await A.sincronizar(); insignia(); pintarAccesos(true); } catch (er) { alerta(er); }
+  };
+}
+$('#b-crear-acceso').onclick = async () => {
+  const nombre = $('#acc-nombre').value.trim(), pids = [...document.querySelectorAll('#acc-pids input:checked')].map(i => i.value);
+  if (!nombre) return alert('Escribe el nombre de la persona.');
+  if (!pids.length) return alert('Elige al menos un proyecto.');
+  try {
+    const r = await A.crearAcceso(nombre, pids);
+    $('#acc-nuevo').hidden = false; $('#b-copiar-codigo').textContent = 'Copiar';
+    $('#acc-nuevo-txt').textContent = `Código de ${nombre} (${nombresDe(pids)}). Se muestra solo ahora:`;
+    $('#acc-codigo').textContent = r.codigo;
+    $('#acc-nombre').value = ''; document.querySelectorAll('#acc-pids input').forEach(i => { i.checked = false; });
+    await A.sincronizar(); insignia(); pintarAccesos(true);
+  } catch (e) { alerta(e); }
+};
+$('#b-copiar-codigo').onclick = () => navigator.clipboard?.writeText($('#acc-codigo').textContent).then(() => { $('#b-copiar-codigo').textContent = 'Copiado'; });
 $('#b-conectar').onclick = () => conectar(true);
+// Estado nuevo del servidor (tras un cambio propio, o al volver a la pestaña después de un rato)
+addEventListener('rankcomp-estado', () => { aplicarRol(); insignia(); recalcular(); });
+let ultimaSync = Date.now();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !A.conf().equipo || Date.now() - ultimaSync < 60000) return;
+  ultimaSync = Date.now();
+  A.sincronizar().then(() => dispatchEvent(new Event('rankcomp-estado'))).catch(() => {});
+});
 
 $('#arch-proy').onchange = async (ev) => {
   const file = ev.target.files[0]; if (!file) return;
@@ -400,7 +540,7 @@ function instalarUI() {
   $('#bi-cerrar').onclick = () => { $('#banner-instalar').style.display = 'none'; try { sessionStorage.setItem('rankcomp.banner-cerrado', '1'); } catch { /* */ } };
   if (!matchMedia('(display-mode: standalone)').matches && !/iPhone|iPad/.test(navigator.userAgent)) setTimeout(() => { if (!promptInstalar) mostrarBanner(); }, 4000);
 }
-const alerta = (e) => alert(`No se pudo guardar: ${e.message}`);
+const alerta = (e) => alert(e.status === 403 ? `No permitido: ${e.message}.` : `No se pudo guardar: ${e.message}`);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 iniciar().catch(e => { document.querySelector('main').innerHTML = `<div class="tarjeta">No se pudieron cargar los datos: ${esc(e.message)}</div>`; });

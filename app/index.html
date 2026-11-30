@@ -79,6 +79,13 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 .leaflet-container { background: var(--barra); }
 .etiqueta-proy { background: rgba(255,255,255,.88); border: 0; box-shadow: 0 1px 4px rgba(0,0,0,.3); font-weight: 600; font-size: 12px; padding: 2px 6px; color: #1f2a30; }
 .etiqueta-proy::before { display: none; }
+.insignia { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--marca2); color: #fff; font-size: 11.5px; font-weight: 700; text-align: center; }
+.insignia:empty { display: none; }
+ul.lista li.nuevo { background: color-mix(in srgb, var(--marca2) 10%, transparent); }
+.codigo-nuevo { font: 600 18px/1.3 ui-monospace, Consolas, monospace; letter-spacing: .04em; padding: 10px 12px; border-radius: 8px; background: var(--fondo); border: 1px dashed var(--marca2); user-select: all; }
+.checks { display: flex; flex-wrap: wrap; gap: 4px 14px; } .checks label { margin: 2px 0; color: var(--texto); }
+.sube { color: var(--ok); font-weight: 600; } .baja { color: var(--malo); font-weight: 600; }
+.solo-jefe[hidden] { display: none !important; }
 @media (max-width: 640px) {
   .ocultar-movil { display: none; }
   main { padding: 10px 16px 40px; }
@@ -98,6 +105,7 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
   <button data-v="mapa">Mapa</button>
   <button data-v="proyecto">Proyecto</button>
   <button data-v="pesos">Pesos</button>
+  <button data-v="bitacora">Bitácora<span class="insignia" id="ins-bitacora"></span></button>
   <button data-v="ajustes">Equipo y datos</button>
 </nav>
 <main>
@@ -123,6 +131,14 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
       </table>
       <p class="suave" id="estado-calculo"></p>
       <div class="fila-flex" style="margin-top:8px"><button class="btn sec" id="b-csv" style="flex:0 0 auto">Descargar CSV</button></div>
+    </div>
+    <div class="tarjeta">
+      <div class="fila-flex" style="align-items:center">
+        <div style="flex:2 1 260px"><h2 style="margin:0">Rankings oficiales congelados</h2>
+          <span class="suave">Foto del ranking con fecha, pesos y nota: no cambia aunque después se agreguen antecedentes. «Ver» lo compara con el actual.</span></div>
+        <button class="btn solo-jefe" id="b-congelar" style="flex:0 0 auto">Congelar el ranking actual</button>
+      </div>
+      <ul class="lista" id="lista-rankings" style="margin-top:8px"></ul>
     </div>
     <div class="tarjeta suave">
       <b>C1</b> cartas oficiales que cubren el área (escala, año, GDB) · <b>C2</b> cartas y datos del anillo que rodea el área, × extrapolabilidad ·
@@ -153,7 +169,8 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
       <h3>Comparación por pares (opcional)</h3>
       <p class="suave">Para cada par, ¿cuál importa más para decidir qué compilar primero? 1 = igual; 3 = moderadamente más; 5 = mucho más.</p>
       <div id="ahp"></div>
-      <div class="fila-flex" style="margin-top:12px">
+      <p class="suave" id="aviso-perfil" hidden>Puedes probar pesos libremente; guardar un perfil para el equipo lo hace la jefatura.</p>
+      <div class="fila-flex solo-jefe" id="fila-perfil" style="margin-top:12px">
         <div><label for="nombre-perfil">Nombre del perfil</label><input id="nombre-perfil" placeholder="p. ej. Consenso equipo 2026-12"></div>
         <button class="btn" id="b-guardar-perfil" style="flex:0 0 auto">Guardar perfil</button>
         <button class="btn sec" id="b-pesos-defecto" style="flex:0 0 auto">Volver a los pesos por defecto</button>
@@ -161,18 +178,49 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
     </div>
   </section>
 
+  <section class="vista" id="v-bitacora">
+    <div class="tarjeta">
+      <h2>Bitácora del equipo</h2>
+      <p class="suave">Quién agregó, descartó o ajustó qué, y cuándo. En color, lo nuevo desde tu última visita.</p>
+      <div class="fila-flex" style="align-items:center">
+        <div><label for="bit-proy">Proyecto</label><select id="bit-proy"></select></div>
+        <div><label for="bit-autor">Persona</label><select id="bit-autor"></select></div>
+        <div style="flex:0 1 auto"><label><input type="checkbox" id="bit-nuevo"> Solo lo nuevo</label></div>
+        <button class="btn sec" id="b-visto" style="flex:0 0 auto">Marcar todo como visto</button>
+      </div>
+    </div>
+    <div class="tarjeta"><ul class="lista" id="lista-bitacora" style="max-height:none"></ul>
+      <div class="fila-flex" style="margin-top:8px"><button class="btn sec" id="b-bit-mas" style="flex:0 0 auto" hidden>Cargar más antiguas</button></div>
+      <p class="suave" id="bit-vacia" hidden>Sin movimientos registrados. La bitácora solo existe en modo equipo.</p></div>
+  </section>
+
   <section class="vista" id="v-ajustes">
     <div class="tarjeta">
       <h2>Equipo</h2>
-      <p class="suave">Con el código de equipo, lo que agregues (antecedentes, descartes, escalas, perfiles) se comparte con todos. Sin código queda solo en este navegador.</p>
+      <p class="suave">Con tu código, lo que agregues se comparte con todo el equipo y queda en la bitácora con tu nombre. El código de jefe de proyecto
+        trae tu nombre y los proyectos que puedes editar; los demás los ves en solo lectura. Sin código, todo queda solo en este navegador.</p>
       <div class="fila-flex">
-        <div><label for="cfg-autor">Tu nombre corto</label><input id="cfg-autor" placeholder="p. ej. C. Venegas"></div>
-        <div><label for="cfg-equipo">Código de equipo</label><input id="cfg-equipo" type="password" autocomplete="off"></div>
+        <div id="campo-autor"><label for="cfg-autor">Tu nombre corto (solo jefatura)</label><input id="cfg-autor" placeholder="p. ej. C. Venegas"></div>
+        <div><label for="cfg-equipo">Código de acceso</label><input id="cfg-equipo" type="password" autocomplete="off"></div>
         <button class="btn" id="b-conectar" style="flex:0 0 auto">Conectar</button>
       </div>
       <p class="suave" id="estado-equipo"></p>
     </div>
-    <div class="tarjeta">
+    <div class="tarjeta solo-jefe" id="c-accesos" hidden>
+      <h2>Jefatura · códigos de los jefes de proyecto</h2>
+      <p class="suave">Crea un código por persona y elige qué proyectos puede editar. El código se muestra una sola vez: cópialo y entrégaselo por un canal
+        interno. Revocarlo lo deja sin acceso al tiro; lo que ya agregó se mantiene.</p>
+      <div class="fila-flex">
+        <div style="flex:0 1 240px"><label for="acc-nombre">Nombre</label><input id="acc-nombre" maxlength="40" placeholder="p. ej. M. Pérez"></div>
+      </div>
+      <label>Proyectos que puede editar</label><div class="checks" id="acc-pids"></div>
+      <div class="fila-flex" style="margin-top:8px"><button class="btn" id="b-crear-acceso" style="flex:0 0 auto">Crear código</button></div>
+      <div id="acc-nuevo" hidden style="margin-top:10px"><p class="suave" id="acc-nuevo-txt"></p><div class="codigo-nuevo" id="acc-codigo"></div>
+        <div class="fila-flex" style="margin-top:6px"><button class="btn sec mini" id="b-copiar-codigo" style="flex:0 0 auto">Copiar</button></div></div>
+      <h3>Códigos entregados</h3>
+      <ul class="lista" id="lista-accesos"></ul>
+    </div>
+    <div class="tarjeta solo-jefe" id="c-proyectos">
       <h2>Agregar proyectos</h2>
       <p class="suave">KMZ, KML o GeoJSON. En un KMZ cada carpeta es un proyecto y cada hoja suelta, otro. La escala se ajusta después en la ficha.</p>
       <div class="fila-flex">
@@ -215,6 +263,18 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
     <p class="suave">Calidad según la rúbrica: <b id="a-calidad">—</b></p>
     <div class="fila-flex"><button class="btn" value="ok" style="flex:0 0 auto">Agregar</button><button class="btn sec" value="cancelar" formnovalidate style="flex:0 0 auto">Cancelar</button></div>
   </form>
+</dialog>
+
+<dialog id="d-ranking" style="max-width:min(760px, calc(100% - 32px))">
+  <h2 id="dr-titulo"></h2>
+  <p class="suave" id="dr-meta"></p>
+  <div class="tabla-scroll"><table id="dr-tabla"><thead><tr><th>#</th><th>Proyecto</th><th class="num">IDC</th><th>Rango 90 %</th><th class="num">Hoy</th><th class="num">Cambio</th></tr></thead><tbody></tbody></table></div>
+  <div class="fila-flex" style="margin-top:12px">
+    <button class="btn sec" id="dr-usar" style="flex:0 0 auto">Usar sus pesos</button>
+    <button class="btn sec" id="dr-csv" style="flex:0 0 auto">CSV</button>
+    <button class="btn sec solo-jefe" id="dr-borrar" style="flex:0 0 auto">Borrar</button>
+    <form method="dialog" style="flex:0 0 auto"><button class="btn">Cerrar</button></form>
+  </div>
 </dialog>
 
 <dialog id="d-ayuda">
