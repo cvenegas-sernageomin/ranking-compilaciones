@@ -13,6 +13,13 @@ C4 datos duros, C5 conflictos). Worker `ranking-compilaciones-api` (cuenta geolo
 - Fuentes de la precarga (solo lectura, otros repos): manifest de `cartas-geologicas-sernageomin`, `Geo_Repo_Maule_Sernageomin/datos/*.json`,
   PDF de `Generador de Cartas e Informes geologicos/Bibliografía`, `Andean-Geology/articulos.geojson`, catálogo de `publicaciones-sernageomin`.
 
+## Roles (v3)
+- Código de jefatura = el de `worker/.secretos.local` (sha256 en el secreto `EQUIPO_SHA256`): edita todo, guarda perfiles,
+  agrega/quita proyectos, congela rankings y crea/revoca los códigos `PRY-XXXXX-XXXXX` de los jefes de proyecto (tabla `accesos`,
+  solo el sha256). Con código de proyecto el nombre sale del código (X-Autor se ignora) y solo edita sus `pids`.
+- Toda escritura deja una fila en `bitacora`; `GET /v1/estado` trae las 300 últimas. Esquema nuevo: `d1 execute --remote --file schema.sql` (idempotente).
+- Probar permisos: script de 27 casos contra el Worker local (crear acceso, 403 en otro proyecto, 409 al mover un id, revocar → 401).
+
 ## Cada cambio
 - Subir juntos `APP_VER` (app.js, también en la URL del Worker de cálculo) y `VER` en `sw.js` (y `calc.js?v=` en ARCHIVOS).
 - Las referencias tienen `id` estable (sha1 de autor|año|título): los descartes del equipo apuntan a él. No cambiar `clave_ref()`
