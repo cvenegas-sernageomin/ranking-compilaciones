@@ -12,9 +12,14 @@ export const API_DEFECTO = location.hostname.endsWith('github.io')
 export function conf() { return { api: API_DEFECTO, equipo: '', autor: '', ...leer(K_CONF, {}) }; }
 export function fijarConf(c) { guardar(K_CONF, { ...conf(), ...c }); }
 
-const vacio = () => ({ ajustes: [], antecedentes: [], descartes: [], perfiles: [], proyectos: [] });
-let estado = leer(K_ESTADO, vacio());
+const vacio = () => ({ ajustes: [], antecedentes: [], descartes: [], perfiles: [], proyectos: [], rankings: [], bitacora: [] });
+let estado = { ...vacio(), ...leer(K_ESTADO, {}) };
 export const actual = () => estado;
+
+/** Quién soy: en modo local, todo permitido (nada se comparte). */
+export const yo = () => (conf().equipo && estado.yo) ? estado.yo : { rol: 'jefe', nombre: conf().autor || '', pids: '*', local: !conf().equipo };
+export const esJefe = () => yo().rol === 'jefe';
+export const puede = (pid) => esJefe() || (Array.isArray(yo().pids) && yo().pids.includes(pid));
 
 async function llamar(metodo, ruta, cuerpo) {
   const c = conf();
@@ -32,14 +37,14 @@ async function llamar(metodo, ruta, cuerpo) {
 /** Trae el estado del servidor (y antes vacía la cola de cambios hechos sin conexión). */
 export async function sincronizar() {
   const c = conf();
-  if (!c.equipo) return { modo: 'local' };
+  if (!c.equipo) { delete estado.yo; return { modo: 'local' }; }
   const cola = leer(K_COLA, []);
   const quedan = [];
   for (const op of cola) {
     try { await llamar(op.m, op.r, op.b); } catch (e) { if (!e.status || e.status >= 500) quedan.push(op); }
   }
   guardar(K_COLA, quedan);
-  estado = await llamar('GET', '/v1/estado');
+  estado = { ...vacio(), ...await llamar('GET', '/v1/estado') };
   guardar(K_ESTADO, estado);
   return { modo: 'equipo', pendientes: quedan.length };
 }
@@ -48,11 +53,17 @@ export async function sincronizar() {
 async function cambio(m, r, b, aplicar) {
   aplicar(estado); guardar(K_ESTADO, estado);
   if (!conf().equipo) return 'local';
-  try { await llamar(m, r, b); return 'ok'; }
+  try { await llamar(m, r, b); refrescarLuego(); return 'ok'; }
   catch (e) {
     if (e.status && e.status < 500) throw e;              // error de datos o de código: avisar
     const cola = leer(K_COLA, []); cola.push({ m, r, b }); guardar(K_COLA, cola); return 'encolado';
   }
+}
+// Tras un cambio, vuelve a leer el estado (trae la bitácora y lo que hicieron otros) y avisa a la app.
+let tRefresco = null;
+function refrescarLuego() {
+  clearTimeout(tRefresco);
+  tRefresco = setTimeout(() => sincronizar().then(() => dispatchEvent(new Event('rankcomp-estado'))).catch(() => {}), 1200);
 }
 const ts = () => new Date().toISOString();
 const autor = () => conf().autor || '';
@@ -68,7 +79,7 @@ export const agregarAntecedente = (pid, id, datos) => cambio('POST', `/v1/antece
 export const borrarAntecedente = (id) => cambio('DELETE', `/v1/antecedente/${enc(id)}`, null, (s) => {
   s.antecedentes = s.antecedentes.filter(a => a.id !== id);
 });
-export const fijarDescarte = (pid, ref, activo, motivo = '') => cambio('PUT', `/v1/descarte/${enc(pid)}/${enc(ref)}`, { activo, motivo }, (s) => {
+export const fijarDescarte = (pid, ref, activo, motivo = '', cita = '') => cambio('PUT', `/v1/descarte/${enc(pid)}/${enc(ref)}`, { activo, motivo, cita }, (s) => {
   s.descartes = s.descartes.filter(d => !(d.pid === pid && d.ref === ref));
   if (activo) s.descartes.push({ pid, ref, motivo, autor: autor(), ts: ts() });
 });
@@ -84,6 +95,22 @@ export const borrarProyecto = (pid) => cambio('DELETE', `/v1/proyecto/${enc(pid)
   s.proyectos = s.proyectos.filter(p => p.pid !== pid);
 });
 const enc = encodeURIComponent;
+
+// --- solo con conexión (no se encolan): rankings congelados, accesos y bitácora
+export async function congelarRanking(r) {
+  if (!conf().equipo) {        // modo local: queda en este navegador
+    estado.rankings.unshift({ ...r, id: `k-local-${Date.now().toString(36)}`, autor: autor(), ts: ts() }); guardar(K_ESTADO, estado); return;
+  }
+  await llamar('POST', '/v1/ranking', r); await sincronizar();
+}
+export async function borrarRanking(id) {
+  if (!conf().equipo) { estado.rankings = estado.rankings.filter(r => r.id !== id); guardar(K_ESTADO, estado); return; }
+  await llamar('DELETE', `/v1/ranking/${enc(id)}`); await sincronizar();
+}
+export const listarAccesos = async () => (await llamar('GET', '/v1/accesos')).accesos;
+export const crearAcceso = (nombre, pids) => llamar('POST', '/v1/acceso', { nombre, pids });
+export const revocarAcceso = (id) => llamar('DELETE', `/v1/acceso/${enc(id)}`);
+export const bitacoraMas = async (antes, pid) => (await llamar('GET', `/v1/bitacora?antes=${antes}${pid ? `&pid=${enc(pid)}` : ''}`)).bitacora;
 
 /** Lo del equipo para un proyecto, en la forma que espera evaluarProyecto(). */
 export function extraDe(pid) {
