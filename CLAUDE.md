@@ -16,7 +16,8 @@ C4 datos duros, C5 conflictos). Worker `ranking-compilaciones-api` (cuenta geolo
   (`COMPILACIONES` en `precargar.py`: hoy `carta-ollague/04_salidas/sig/ollague_puntos.gpkg`, capa GB_GEOCRONOLOGIA, EPSG:31994).
   Al avanzar una compilación: correr `puntos.py` allá, luego `precargar.py --sin-red` aquí y publicar con versión nueva.
 - Material analizado a mano: `datos/edades_extra.csv` (edades con coordenadas leídas de láminas y artículos; hoy las 18 del DT N.º 4
-  Socompa-Pular 1991 + 1 de Romero et al. 2026) y `CARTAS_EXTRA` en `precargar.py` (cartas oficiales solo en lámina, con bbox).
+  Socompa-Pular 1991, 1 de Romero et al. 2026 y 10 de la Hoja Socompa SEGEMAR ubicadas por topónimo IGM), `datos/yacimientos_extra.csv`
+  (30 ocurrencias del cuadro de la Hoja Socompa) y `CARTAS_EXTRA` en `precargar.py` (cartas oficiales solo en lámina, con bbox).
   Los antecedentes y descartes del análisis integrado van a D1 (API con el código de jefatura, X-Autor), no al inventario.
 - Un dato puntual cuya obra ya está citada con título (mismo primer apellido y año) no se cuenta de nuevo en C3.
 

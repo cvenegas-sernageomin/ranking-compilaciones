@@ -44,6 +44,7 @@ CACHE_TOPO = RAIZ / "datos" / "cache_toponimos.json"
 COMPILACIONES = [PROY / "carta-ollague" / "04_salidas" / "sig" / "ollague_puntos.gpkg"]
 # Edades con coordenadas de antecedentes analizados a mano (laminas georreferenciadas, articulos): datos/edades_extra.csv
 EDADES_EXTRA = RAIZ / "datos" / "edades_extra.csv"
+YACIMIENTOS_EXTRA = RAIZ / "datos" / "yacimientos_extra.csv"   # ocurrencias minerales con coordenadas (cuadros de hojas vecinas)
 # Cartas oficiales que no estan en el manifest ni en el portal (solo lamina escaneada y georreferenciada)
 CARTAS_EXTRA = [
     {"id": "DT-4_Socompa-Pular", "informe": "DT-4", "titulo": "Mapa geológico del área de los volcanes Socompa y Pular, Región de Antofagasta",
@@ -166,7 +167,25 @@ def datos_duros():
         print(f"  {tipo}: {len(filas)}")
     edades_compiladas(out["geocronologia"]["filas"])
     edades_extra(out["geocronologia"]["filas"])
+    yacimientos_extra(out["yacimientos"]["filas"])
     return out
+
+
+def yacimientos_extra(filas):
+    """Agrega datos/yacimientos_extra.csv (lon, lat, sustancia, nombre, referencia), sin repetir puntos del visor."""
+    import csv
+    if not YACIMIENTOS_EXTRA.exists():
+        return
+    ya = {(round(f[0], 3), round(f[1], 3)) for f in filas}
+    n = 0
+    with YACIMIENTOS_EXTRA.open(encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            lon, lat = float(r["lon"]), float(r["lat"])
+            if (round(lon, 3), round(lat, 3)) in ya:
+                continue
+            filas.append([lon, lat, r["sustancia"], f'{r["referencia"]} ({r["nombre"]})'])
+            n += 1
+    print(f"  + yacimientos_extra.csv: {n} ocurrencias")
 
 
 def edades_extra(filas):
@@ -516,7 +535,7 @@ def main():
         "generado": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "fuentes": {"manifest": str(MANIFEST), "visor": str(VISOR), "pdfs": str(PDFS), "andean": str(ANDEAN),
                     "compilaciones": [str(g) for g in COMPILACIONES if g.exists()],
-                    "edades_extra": str(EDADES_EXTRA), "cartas_extra": [c["id"] for c in CARTAS_EXTRA]},
+                    "edades_extra": str(EDADES_EXTRA), "yacimientos_extra": str(YACIMIENTOS_EXTRA), "cartas_extra": [c["id"] for c in CARTAS_EXTRA]},
         "cartas": [c for c in cartas if box(*c["bbox"]).intersects(zona.buffer(1.0))],
         "duros": {t: {"campos": d["campos"], "filas": [f for f in d["filas"] if zona.buffer(0.5).contains(Point(f[0], f[1]))]}
                   for t, d in duros.items()},
