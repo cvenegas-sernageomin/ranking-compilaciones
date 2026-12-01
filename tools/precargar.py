@@ -42,6 +42,15 @@ CACHE_TOPO = RAIZ / "datos" / "cache_toponimos.json"
 # Compilaciones en curso: GPKG con la capa GB_GEOCRONOLOGIA (esquema GDB M341, SRC EPSG:31994).
 # Se suman a la geocronologia del visor (sin repetir puntos) y sus referencias entran como antecedentes.
 COMPILACIONES = [PROY / "carta-ollague" / "04_salidas" / "sig" / "ollague_puntos.gpkg"]
+# Edades con coordenadas de antecedentes analizados a mano (laminas georreferenciadas, articulos): datos/edades_extra.csv
+EDADES_EXTRA = RAIZ / "datos" / "edades_extra.csv"
+# Cartas oficiales que no estan en el manifest ni en el portal (solo lamina escaneada y georreferenciada)
+CARTAS_EXTRA = [
+    {"id": "DT-4_Socompa-Pular", "informe": "DT-4", "titulo": "Mapa geológico del área de los volcanes Socompa y Pular, Región de Antofagasta",
+     "escala": 100000, "anio": 1991, "autor": "Ramírez, C.F.; Gardeweg, M.; Davidson, J.; Pino, H.", "categoria": "Documentos de Trabajo",
+     "bbox": [-68.5, -24.5, -68.0, -24.0], "fuente": "lamina",
+     "nota": "Lámina escaneada y georreferenciada (OneDrive 09 Socompa/PROYECTO NORTE 2027). Solo cartografía el lado chileno."},
+]
 METODO_GDB = {"ARAR": "Ar-Ar", "KAR": "K-Ar", "UPB": "U-Pb", "C14": "14C", "RBSR": "Rb-Sr", "REOS": "Re-Os"}
 
 ANILLO_GRADOS = 0.6  # radio de busqueda de cartas y PDF del entorno (se refina por proyecto en la app)
@@ -156,7 +165,25 @@ def datos_duros():
         out[tipo] = {"campos": ["lon", "lat"] + campos, "filas": filas}
         print(f"  {tipo}: {len(filas)}")
     edades_compiladas(out["geocronologia"]["filas"])
+    edades_extra(out["geocronologia"]["filas"])
     return out
+
+
+def edades_extra(filas):
+    """Agrega datos/edades_extra.csv (edades leidas de laminas y articulos), sin repetir las del visor."""
+    import csv
+    if not EDADES_EXTRA.exists():
+        return
+    ya = {(round(f[0], 3), round(f[1], 3), f[3]) for f in filas}
+    n = 0
+    with EDADES_EXTRA.open(encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            lon, lat, edad = float(r["lon"]), float(r["lat"]), float(r["edad_ma"])
+            if (round(lon, 3), round(lat, 3), edad) in ya:
+                continue
+            filas.append([lon, lat, r["metodo"] or None, edad, r["unidad"] or None, r["referencia"], r["material"] or None])
+            n += 1
+    print(f"  + edades_extra.csv: {n} edades")
 
 
 def edades_compiladas(filas):
@@ -388,7 +415,7 @@ def main():
     zona = unary_union([g.buffer(ANILLO_GRADOS) for g in geoms.values()])
 
     print("1. Cartas oficiales")
-    cartas = cartas_oficiales()
+    cartas = cartas_oficiales() + CARTAS_EXTRA
     print(f"  {len(cartas)} cartas ({sum(c['fuente'] == 'gdb' for c in cartas)} solo desde GDB)")
 
     print("2. Datos duros")
@@ -488,7 +515,8 @@ def main():
     inv = {
         "generado": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "fuentes": {"manifest": str(MANIFEST), "visor": str(VISOR), "pdfs": str(PDFS), "andean": str(ANDEAN),
-                    "compilaciones": [str(g) for g in COMPILACIONES if g.exists()]},
+                    "compilaciones": [str(g) for g in COMPILACIONES if g.exists()],
+                    "edades_extra": str(EDADES_EXTRA), "cartas_extra": [c["id"] for c in CARTAS_EXTRA]},
         "cartas": [c for c in cartas if box(*c["bbox"]).intersects(zona.buffer(1.0))],
         "duros": {t: {"campos": d["campos"], "filas": [f for f in d["filas"] if zona.buffer(0.5).contains(Point(f[0], f[1]))]}
                   for t, d in duros.items()},
