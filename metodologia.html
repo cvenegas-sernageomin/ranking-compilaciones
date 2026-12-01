@@ -76,6 +76,11 @@ miden igual que C4. Esto importa porque en las áreas sin carta moderna los dato
 no hay dataciones dentro del área del proyecto, pero hay 825 a menos de ~25 km de su borde.</p>
 <p>La <b>extrapolabilidad</b> (alta 1,0; media 0,7; baja 0,4) la fija el geólogo: depende de si las unidades del entorno continúan
 hacia el área (p. ej., una franja de orientación N-S que cruza el borde, o una ignimbrita que se extiende hacia el área; en cambio, un edificio volcánico o un plutón del entorno no se extrapola) o si el área tiene un dominio geológico distinto. Por defecto es «media».</p>
+<p><b>Ancho del anillo: criterio, no calibración.</b> Que crezca con √área es deliberado (el entorno se mide en proporción al tamaño del
+proyecto: unos 27 km para una hoja de 30'×30'); el factor 0,5 y el mínimo de 20 km se fijaron por criterio. Prueba de sensibilidad
+(1 de diciembre de 2026, con los antecedentes y descartes del equipo): con factor 0,3, 0,5 y 0,7 y mínimo de 10, 20 y 30 km
+(9 combinaciones) el orden de los 9 proyectos no cambia; el IDC varía a lo más ±0,01 y C2 a lo más ±0,05 (La Pacana, el proyecto
+más grande). Para repetirla: <code>node tools/sensibilidad_anillo.mjs estado.json</code>.</p>
 
 <h3>2.4 C3 · Antecedentes previos</h3>
 <span class="f">calidad_i = tipo × f_año × confianza_ubicación × cobertura
