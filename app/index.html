@@ -225,9 +225,11 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
     </div>
     <div class="tarjeta solo-jefe" id="c-proyectos">
       <h2>Agregar proyectos</h2>
-      <p class="suave">KMZ, KML o GeoJSON. En un KMZ cada carpeta es un proyecto y cada hoja suelta, otro. La escala se ajusta después en la ficha.</p>
+      <p class="suave">KMZ, KML, GeoJSON o shapefile comprimido en .zip (con .shp, .dbf, .shx y .prj; en WGS84 o SIRGAS, geográficas o UTM).
+        En un KMZ cada carpeta es un proyecto y cada hoja suelta, otro; en un shapefile, los polígonos con el mismo valor en el campo
+        PROYECTO (o NOMBRE) forman un proyecto. La escala se ajusta después en la ficha.</p>
       <div class="fila-flex">
-        <div><label for="arch-proy">Archivo</label><input type="file" id="arch-proy" accept=".kmz,.kml,.geojson,.json"></div>
+        <div><label for="arch-proy">Archivo</label><input type="file" id="arch-proy" accept=".kmz,.kml,.geojson,.json,.zip"></div>
         <div style="flex:0 1 160px"><label for="esc-proy">Escala por defecto</label><select id="esc-proy"><option value="50000">1:50.000</option><option value="100000" selected>1:100.000</option><option value="250000">1:250.000</option></select></div>
       </div>
       <p class="suave" id="estado-carga"></p>

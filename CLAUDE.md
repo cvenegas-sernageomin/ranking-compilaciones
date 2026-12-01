@@ -6,7 +6,8 @@ C4 datos duros, C5 conflictos). Worker `ranking-compilaciones-api` (cuenta geolo
 
 ## Estructura
 - `app/` = lo que se publica (sin build). `idc.js` motor (mismo código en navegador y Node); `calc.js` Web Worker;
-  `almacen.js` estado del equipo (D1 o localStorage); `kmz.js` KMZ→proyectos; `metodologia.html` documento.
+  `almacen.js` estado del equipo (D1 o localStorage); `kmz.js` KMZ/KML/GeoJSON/shapefile→proyectos; `shp.js` lector de shapefile en .zip
+  sin librerías (geográficas o UTM en WGS84/SIRGAS; PSAD56/SAD69 se rechazan; registros con el mismo PROYECTO o NOMBRE = un proyecto); `metodologia.html` documento.
 - `app/datos/inventario.json` lo genera `tools/precargar.py` (no editar a mano). `datos/proyectos.geojson` lo genera
   `tools/importar_kmz.py` y se copia a `app/datos/`.
 - `worker/` Worker + D1 (`schema.sql`). `tests/idc.test.js` pruebas del motor.
