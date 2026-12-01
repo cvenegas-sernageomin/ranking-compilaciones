@@ -1,9 +1,9 @@
 // Service worker: app y datos en caché (offline). En github.io el origen es compartido con otras
 // PWAs: solo se borran las cachés con el prefijo propio.
-const VER = 'rankcomp-v6';
+const VER = 'rankcomp-v7';
 const PREFIJO = 'rankcomp-';
 const ARCHIVOS = ['./', 'index.html', 'app.js', 'idc.js', 'almacen.js', 'kmz.js', 'shp.js', 'calc.js', 'metodologia.html',
-  'calc.js?v=v6', 'manifest.webmanifest', 'icono.svg', 'icono-192.png', 'icono-512.png', 'datos/inventario.json', 'datos/proyectos.geojson',
+  'calc.js?v=v7', 'manifest.webmanifest', 'icono.svg', 'icono-192.png', 'icono-512.png', 'datos/inventario.json', 'datos/proyectos.geojson',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/turf.min.js', 'vendor/jszip.min.js'];
 
 self.addEventListener('install', (e) => {

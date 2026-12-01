@@ -2,7 +2,7 @@ import { idc, montecarlo, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js'
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v6';
+const APP_VER = 'v7';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);

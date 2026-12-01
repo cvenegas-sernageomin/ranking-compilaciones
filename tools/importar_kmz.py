@@ -3,6 +3,9 @@
 Regla: cada carpeta del KMZ es un proyecto; cada hoja suelta en la raiz es un proyecto propio.
 Una hoja repetida (mismo CODIGO) queda en la carpeta, no en la raiz.
 
+Sectores adicionales: SECTORES_EXTRA suma a un proyecto las hojas de otros KMZ guardados en datos/
+(mismo formato de atributos que la grilla PNG).
+
 Uso: python tools/importar_kmz.py "C:/Users/.../Desktop/PNG Norte.kmz"
 """
 import json
@@ -21,6 +24,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 # Escala objetivo por proyecto (editable despues en la plataforma).
 ESCALAS = {"la pacana": 250000, "sierra moreno": 250000}
 ESCALA_DEFECTO = 100000
+# Hojas que se suman a un proyecto existente (nombre de carpeta u hoja del KMZ principal -> KMZ en datos/).
+# 2026-12-01: Carlos pidio sumar la hoja B46 Salar de Pular al proyecto Negro de Aras-Cerro Salin.
+SECTORES_EXTRA = {"NEGRO DE ARAS-CERRO SALIN": ["pular.kmz"]}
 
 
 def atributos(desc):
@@ -73,6 +79,20 @@ def main(kmz):
             print(f"  hoja {h['codigo']} {h['nombre']} repetida en la raiz: queda en su carpeta")
             continue
         grupos[h["nombre"] or h["codigo"]] = [h]
+
+    for proyecto, archivos in SECTORES_EXTRA.items():
+        destino = next((k for k in grupos if k.lower() == proyecto.lower()), None)
+        if destino is None:
+            sys.exit(f"SECTORES_EXTRA: no existe el proyecto {proyecto!r}")
+        for arch in archivos:
+            with zipfile.ZipFile(RAIZ / "datos" / arch) as z:
+                d = ET.fromstring(z.read(next(n for n in z.namelist() if n.endswith(".kml"))))
+            for pm in d.iter(K + "Placemark"):
+                h = hoja(pm)
+                if h["codigo"] and h["codigo"] in {x["codigo"] for x in grupos[destino]}:
+                    continue
+                grupos[destino].append(h)
+                print(f"  + {h['codigo']} {h['nombre']} ({arch}) -> {destino}")
 
     feats = []
     for nombre, hs in grupos.items():
