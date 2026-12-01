@@ -3,7 +3,8 @@
 Fuentes (todas locales salvo los toponimos IGM, que se guardan en cache):
   1. Cartas oficiales: manifest.json de cartas-geologicas-sernageomin (bounds ya auditados)
      + extension de las GDB de gdb_extraidos que no estan en el manifest.
-  2. Datos duros: datos/*.json del visor GeoChile (geocronologia, fosiles, estructuras, yacimientos).
+  2. Datos duros: datos/*.json del visor GeoChile (geocronologia, fosiles, estructuras, yacimientos)
+     + edades compiladas en proyectos de compilacion en curso (COMPILACIONES: GPKG con GB_GEOCRONOLOGIA).
   3. Antecedentes: lista de REFERENCIAS de los PDF de las cartas del entorno (Bibliografia del RAG),
      referencias citadas en los datos puntuales y articulos de Andean Geology (articulos.geojson).
      Una referencia se ubica en un proyecto si su TITULO nombra un toponimo IGM de esa area.
@@ -37,6 +38,11 @@ PDFS = PROY / "Generador de Cartas e Informes geologicos" / "Bibliografía"
 ANDEAN = PROY / "Andean-Geology" / "articulos.geojson"
 SALIDA = RAIZ / "app" / "datos" / "inventario.json"
 CACHE_TOPO = RAIZ / "datos" / "cache_toponimos.json"
+
+# Compilaciones en curso: GPKG con la capa GB_GEOCRONOLOGIA (esquema GDB M341, SRC EPSG:31994).
+# Se suman a la geocronologia del visor (sin repetir puntos) y sus referencias entran como antecedentes.
+COMPILACIONES = [PROY / "carta-ollague" / "04_salidas" / "sig" / "ollague_puntos.gpkg"]
+METODO_GDB = {"ARAR": "Ar-Ar", "KAR": "K-Ar", "UPB": "U-Pb", "C14": "14C", "RBSR": "Rb-Sr", "REOS": "Re-Os"}
 
 ANILLO_GRADOS = 0.6  # radio de busqueda de cartas y PDF del entorno (se refina por proyecto en la app)
 
@@ -149,7 +155,37 @@ def datos_duros():
             filas.append(fila)
         out[tipo] = {"campos": ["lon", "lat"] + campos, "filas": filas}
         print(f"  {tipo}: {len(filas)}")
+    edades_compiladas(out["geocronologia"]["filas"])
     return out
+
+
+def edades_compiladas(filas):
+    """Agrega las edades de los GPKG de COMPILACIONES que no estan ya en el visor (mismo punto ~100 m y misma edad)."""
+    import sqlite3
+    from pyproj import Transformer
+    a_wgs = Transformer.from_crs(31994, 4326, always_xy=True)
+    ya = {(round(f[0], 3), round(f[1], 3), f[3]) for f in filas}
+    for gpkg in COMPILACIONES:
+        if not gpkg.exists():
+            print(f"  (sin {gpkg.name})")
+            continue
+        con = sqlite3.connect(f"file:{gpkg}?mode=ro", uri=True)
+        n = rep = 0
+        for e, nn, mat, edad, um, unidad, ref, material in con.execute(
+                "select UTM_ESTE, UTM_NORTE, MATERIAL_DAT, EDAD, UNIDAD_MEDIDA, UNIDAD_GEOLOGICA, REFERENCIA, MATERIAL_DAT"
+                " from GB_GEOCRONOLOGIA where UTM_ESTE is not null and EDAD is not null"):
+            lon, lat = a_wgs.transform(e, nn)
+            metodo = METODO_GDB.get((mat or "").split("-")[2] if (mat or "").count("-") >= 2 else "", None)
+            edad_ma = edad / 1e6 if um and "14C" in um else edad  # 14C viene en anos AP
+            k = (round(lon, 3), round(lat, 3), edad_ma)
+            if k in ya:
+                rep += 1
+                continue
+            ya.add(k)
+            filas.append([round(lon, 5), round(lat, 5), metodo, edad_ma, unidad, ref, material])
+            n += 1
+        con.close()
+        print(f"  + {gpkg.parent.parent.parent.name}: {n} edades compiladas ({rep} ya estaban en el visor)")
 
 
 # ---------------------------------------------------------------- 3a. toponimos IGM
@@ -334,6 +370,11 @@ def latitudes_citadas(t):
     return (a, b) if 17 <= a <= 56 and 17 <= b <= 56 and b - a <= 3 else None
 
 
+def primer_apellido(autores):
+    """'Grunder et al.' / 'Grunder, A.L.; Klemetti' / 'Baker y Francis' -> 'grunder' / 'baker'."""
+    return norm(re.split(r"[,;(]| et al| y | and ", autores or "")[0])
+
+
 def clave_ref(r):
     primer = norm(re.split(r"[,;]", r["autores"] or "")[0])
     return f"{primer}|{r['anio']}|{norm(r['titulo'])[:40]}"
@@ -394,6 +435,13 @@ def main():
             r = {"autores": ref[:a.start()].strip(" ,(."), "anio": int(a.group(1)), "titulo": "", "texto": ref,
                  "tipo": "dato_puntual"}
             k = clave_ref(r)
+            # la misma obra ya esta como referencia con titulo (PDF de cartas): no se cuenta dos veces
+            pa = (primer_apellido(r["autores"]), r["anio"])
+            gemela = next((q for q in refs.values() if q["tipo"] != "dato_puntual"
+                           and (primer_apellido(q["autores"]), q["anio"]) == pa), None)
+            if gemela is not None:
+                gemela.setdefault("puntos", []).append([f[0], f[1]])
+                continue
             refs.setdefault(k, {**r, "citada_en": [], "puntos": []})
             refs[k].setdefault("puntos", []).append([f[0], f[1]])
 
@@ -439,7 +487,8 @@ def main():
         r.pop("puntos", None)
     inv = {
         "generado": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "fuentes": {"manifest": str(MANIFEST), "visor": str(VISOR), "pdfs": str(PDFS), "andean": str(ANDEAN)},
+        "fuentes": {"manifest": str(MANIFEST), "visor": str(VISOR), "pdfs": str(PDFS), "andean": str(ANDEAN),
+                    "compilaciones": [str(g) for g in COMPILACIONES if g.exists()]},
         "cartas": [c for c in cartas if box(*c["bbox"]).intersects(zona.buffer(1.0))],
         "duros": {t: {"campos": d["campos"], "filas": [f for f in d["filas"] if zona.buffer(0.5).contains(Point(f[0], f[1]))]}
                   for t, d in duros.items()},
