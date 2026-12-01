@@ -11,7 +11,10 @@ C4 datos duros, C5 conflictos). Worker `ranking-compilaciones-api` (cuenta geolo
   `tools/importar_kmz.py` y se copia a `app/datos/`.
 - `worker/` Worker + D1 (`schema.sql`). `tests/idc.test.js` pruebas del motor.
 - Fuentes de la precarga (solo lectura, otros repos): manifest de `cartas-geologicas-sernageomin`, `Geo_Repo_Maule_Sernageomin/datos/*.json`,
-  PDF de `Generador de Cartas e Informes geologicos/Bibliografía`, `Andean-Geology/articulos.geojson`, catálogo de `publicaciones-sernageomin`.
+  PDF de `Generador de Cartas e Informes geologicos/Bibliografía`, `Andean-Geology/articulos.geojson`, catálogo de `publicaciones-sernageomin`, y edades de compilaciones en curso
+  (`COMPILACIONES` en `precargar.py`: hoy `carta-ollague/04_salidas/sig/ollague_puntos.gpkg`, capa GB_GEOCRONOLOGIA, EPSG:31994).
+  Al avanzar una compilación: correr `puntos.py` allá, luego `precargar.py --sin-red` aquí y publicar con versión nueva.
+- Un dato puntual cuya obra ya está citada con título (mismo primer apellido y año) no se cuenta de nuevo en C3.
 
 ## Roles (v3)
 - Código de jefatura = el de `worker/.secretos.local` (sha256 en el secreto `EQUIPO_SHA256`): edita todo, guarda perfiles,
