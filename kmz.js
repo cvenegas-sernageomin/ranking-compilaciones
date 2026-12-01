@@ -1,4 +1,6 @@
-// KMZ / KML / GeoJSON → proyectos. Misma regla que tools/importar_kmz.py:
+import { shapefileDeZip } from './shp.js';
+
+// KMZ / KML / GeoJSON / shapefile en .zip → proyectos. Misma regla que tools/importar_kmz.py:
 // cada carpeta es un proyecto; cada polígono suelto en la raíz es un proyecto propio;
 // una hoja repetida (mismo código) queda en su carpeta.
 
@@ -60,8 +62,37 @@ export function proyectosDeKml(texto, escalaDefecto = 100000) {
   }));
 }
 
+// Shapefile: los registros con el mismo valor en PROYECTO (o, si no existe, NOMBRE) forman un solo proyecto,
+// como las carpetas de un KMZ; sin esos campos, cada registro es un proyecto.
+const CAMPO_PROY = ['PROYECTO', 'NOMBRE_PROY', 'NOMBRE', 'NAME', 'NOM'];
+function proyectosDeShp(fc, escalaDefecto) {
+  const clave = (f) => { const k = Object.keys(f.properties); return CAMPO_PROY.map(c => k.find(x => x.toUpperCase() === c)).find(Boolean); };
+  const grupos = new Map();
+  fc.features.forEach((f, i) => {
+    const c = clave(f), nombre = String((c && f.properties[c]) || `${f.properties._capa} ${i + 1}`).trim();
+    if (!grupos.has(nombre)) grupos.set(nombre, []);
+    grupos.get(nombre).push(f);
+  });
+  const val = (p, n) => { const k = Object.keys(p).find(x => x.toUpperCase() === n); return k ? p[k] : undefined; };
+  return [...grupos.entries()].map(([nombre, fs]) => ({
+    type: 'Feature',
+    properties: {
+      id: slug(nombre), nombre: nombre[0].toUpperCase() + nombre.slice(1),
+      escala: Number(val(fs[0].properties, 'ESCALA')) || escalaDefecto,
+      // mismos campos que la grilla PNG del KMZ, si vienen (código, estado, geofísica)
+      hojas: fs.some(f => val(f.properties, 'CODIGO') != null) ? fs.map(f => ({
+        codigo: String(val(f.properties, 'CODIGO_IGM') ?? ''), codigo_igm: String(val(f.properties, 'CODIGO') ?? ''),
+        estado: String(val(f.properties, 'ESTADO') ?? ''), nombre: String(val(f.properties, 'NOMBRE') ?? ''),
+        geofisica: /^s[ií]$/i.test(String(val(f.properties, 'GEOFISICA') ?? '')) })) : [],
+    },
+    geometry: { type: 'MultiPolygon', coordinates: fs.flatMap(f => f.geometry.coordinates) },
+  }));
+}
+
 export async function leerArchivo(file, escalaDefecto) {
   const nombre = file.name.toLowerCase();
+  if (nombre.endsWith('.zip')) return proyectosDeShp(await shapefileDeZip(file), escalaDefecto);
+  if (nombre.endsWith('.shp')) throw new Error('Comprime en un .zip el .shp junto con el .dbf, el .shx y el .prj');
   if (nombre.endsWith('.kmz')) {
     const zip = await window.JSZip.loadAsync(file);
     const kml = Object.keys(zip.files).find(n => n.toLowerCase().endsWith('.kml'));
@@ -78,5 +109,5 @@ export async function leerArchivo(file, escalaDefecto) {
         properties: { id: slug(nombre), nombre, escala: Number(f.properties?.escala) || escalaDefecto, hojas: [] } };
     });
   }
-  throw new Error('Formato no reconocido: usa KMZ, KML o GeoJSON');
+  throw new Error('Formato no reconocido: usa KMZ, KML, GeoJSON o un shapefile comprimido en .zip');
 }
