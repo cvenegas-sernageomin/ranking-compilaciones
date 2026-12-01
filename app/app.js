@@ -2,7 +2,7 @@ import { idc, montecarlo, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js'
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v4';
+const APP_VER = 'v5';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);
@@ -10,7 +10,7 @@ const pct = (x) => `${Math.round((x ?? 0) * 100)} %`;
 const escTxt = (e) => e ? `1:${Number(e).toLocaleString('es-CL')}` : '¿escala?';
 const NOMBRE_C = { c1: 'C1 Cobertura oficial interna', c2: 'C2 Entorno extrapolable', c3: 'C3 Antecedentes previos', c4: 'C4 Datos puntuales', c5: 'C5 Conflictos (penaliza)' };
 const COLOR_C = { c1: 'var(--c1)', c2: 'var(--c2)', c3: 'var(--c3)', c4: 'var(--c4)' };
-const TIPO_TXT = { carta_oficial: 'carta oficial', articulo: 'artículo', tesis: 'tesis', informe: 'informe', congreso: 'congreso', dato_puntual: 'dato puntual', otro: 'otro', manual: 'manual' };
+const TIPO_TXT = { carta_oficial: 'carta oficial', articulo: 'artículo', tesis: 'tesis', informe: 'informe', congreso: 'congreso', dato_puntual: 'dato puntual', datos_sig: 'datos SIG', planilla: 'planilla', otro: 'otro', manual: 'manual' };
 
 let inv = null, base = [], evals = {}, pesos = { ...PESOS_DEFECTO }, seleccion = null;
 const pendientes = new Map();
@@ -317,9 +317,9 @@ function listaRefs(det, descartadas) {
   for (const a of inv.andean) if (desc.has(a.id)) todas.push({ ...a, _id: a.id, aporte: 0, descartada: true });
   if (!todas.length) return '<p class="suave">Ninguno todavía.</p>';
   return `<ul class="lista">${todas.map(r => `<li class="${r.descartada ? 'descartada' : ''}">
-    <span class="chip">${esc(TIPO_TXT[r.tipo] || r.tipo)}</span>
+    <span class="chip">${esc(TIPO_TXT[r.tipoOriginal || r.tipo] || r.tipo)}</span>
     <span style="flex:1">${esc(r.autores || r.cita || '')}${r.anio ? ` (${r.anio})` : ''}. ${esc(r.titulo || (r.texto || '').slice(0, 160))}
-      <span class="suave">${r.conf ? `· ubicación ${r.conf}` : ''}${r.citada_en?.length ? ` · citada en ${esc(r.citada_en.slice(0, 3).join(', '))}` : ''}${r.doi ? ` · doi ${esc(r.doi)}` : ''}${r.autorFicha ? ` · agregado por ${esc(r.autorFicha)}` : ''}</span></span>
+      <span class="suave">${r.conf ? `· ubicación ${r.conf}` : ''}${r.citada_en?.length ? ` · citada en ${esc(r.citada_en.slice(0, 3).join(', '))}` : ''}${r.doi ? ` · doi ${esc(r.doi)}` : ''}${r.autorFicha ? ` · agregado por ${esc(r.autorFicha)}` : ''}${r.formatos?.length ? ` · <b>${esc(r.formatos.join(', '))}</b>` : ''}${r.ubicacion ? ` · dónde: ${esc(r.ubicacion)}` : ''}</span></span>
     <span class="num">${f2(r.aporte)}</span>
     ${r.tipo === 'manual' || r.autorFicha != null ? `<button class="btn mini sec" data-borrar="${esc(r._id)}" title="Quitar">🗑</button>`
       : `<button class="btn mini sec" data-desc="${esc(r._id)}" data-estado="${r.descartada ? 1 : 0}" title="${r.descartada ? 'Volver a contar' : 'No corresponde'}">${r.descartada ? '↺' : '✕'}</button>`}
@@ -338,7 +338,11 @@ function abrirAntecedente(E) {
   f.reset();
   const leerForm = () => ({ cita: $('#a-cita').value.trim(), anio: Number($('#a-anio').value), tipo: $('#a-tipo').value,
     escalaMapa: Number($('#a-escala').value), descripciones: $('#a-desc').value, edades: $('#a-edades').checked,
-    georref: $('#a-georref').checked, cobertura: Math.min(100, Math.max(1, Number($('#a-cob').value) || 100)) / 100 });
+    georref: $('#a-georref').checked, cobertura: Math.min(100, Math.max(1, Number($('#a-cob').value) || 100)) / 100,
+    formatos: [...f.querySelectorAll('[name="a-fmt"]:checked')].map(x => x.value), ubicacion: $('#a-ubic').value.trim().slice(0, 300) });
+  // GDB, shapefile, KMZ o ráster georreferenciado = información ya en SIG: marca «georreferenciado» sola
+  f.querySelectorAll('[name="a-fmt"][data-sig]').forEach(x => x.onchange = () => {
+    if (f.querySelector('[name="a-fmt"][data-sig]:checked')) $('#a-georref').checked = true; act(); });
   const act = () => { const r = leerForm(); $('#a-calidad').textContent = r.anio ? f2(calidadRubrica(r, E)) : '—'; };
   f.oninput = act; act();
   d.onclose = () => {
