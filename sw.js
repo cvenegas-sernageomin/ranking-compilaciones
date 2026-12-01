@@ -1,13 +1,14 @@
 // Service worker: app y datos en caché (offline). En github.io el origen es compartido con otras
 // PWAs: solo se borran las cachés con el prefijo propio.
-const VER = 'rankcomp-v4';
+const VER = 'rankcomp-v5';
 const PREFIJO = 'rankcomp-';
 const ARCHIVOS = ['./', 'index.html', 'app.js', 'idc.js', 'almacen.js', 'kmz.js', 'calc.js', 'metodologia.html',
-  'calc.js?v=v4', 'manifest.webmanifest', 'icono.svg', 'icono-192.png', 'icono-512.png', 'datos/inventario.json', 'datos/proyectos.geojson',
+  'calc.js?v=v5', 'manifest.webmanifest', 'icono.svg', 'icono-192.png', 'icono-512.png', 'datos/inventario.json', 'datos/proyectos.geojson',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/turf.min.js', 'vendor/jszip.min.js'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VER).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
+  // cache:'reload' = ir a la red: si no, addAll toma la copia de la caché HTTP (10 min en Pages) y la versión nueva queda con archivos viejos
+  e.waitUntil(caches.open(VER).then(c => c.addAll(ARCHIVOS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith(PREFIJO) && k !== VER).map(k => caches.delete(k))))

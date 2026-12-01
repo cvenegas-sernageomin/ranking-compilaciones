@@ -33,7 +33,7 @@ export const PARAM = {
 /** Rúbrica de un antecedente agregado a mano → calidad 0..1 (la cobertura del área va aparte).
  *  r = {tipo, escalaMapa (0 = sin mapa), anio, georref, descripciones: 'no'|'parcial'|'completa', edades} */
 export function calidadRubrica(r, E, P = PARAM) {
-  const base = { carta_oficial: 0.9, articulo: 0.8, tesis: 0.6, informe: 0.5, congreso: 0.35, otro: 0.3 }[r.tipo] ?? 0.3;
+  const base = { carta_oficial: 0.9, datos_sig: 0.85, articulo: 0.8, tesis: 0.6, planilla: 0.6, informe: 0.5, congreso: 0.35, otro: 0.3 }[r.tipo] ?? 0.3;
   const mapa = !r.escalaMapa ? 0.6 : factorEscala(Number(r.escalaMapa), E, P);
   const extra = (r.georref ? 0.05 : 0) + ({ completa: 0.1, parcial: 0.05 }[r.descripciones] || 0) + (r.edades ? 0.1 : 0);
   return Math.min(1, (base * mapa + extra) * factorEdad(Number(r.anio), P));

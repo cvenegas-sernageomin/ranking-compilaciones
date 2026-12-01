@@ -85,6 +85,9 @@ ul.lista li.nuevo { background: color-mix(in srgb, var(--marca2) 10%, transparen
 .codigo-nuevo { font: 600 18px/1.3 ui-monospace, Consolas, monospace; letter-spacing: .04em; padding: 10px 12px; border-radius: 8px; background: var(--fondo); border: 1px dashed var(--marca2); user-select: all; }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; } .checks label { margin: 2px 0; color: var(--texto); }
 .sube { color: var(--ok); font-weight: 600; } .baja { color: var(--malo); font-weight: 600; }
+fieldset.formatos { border: 1px solid var(--borde, #ccc); border-radius: 8px; padding: 6px 10px; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+fieldset.formatos legend { font-size: .85em; padding: 0 4px; }
+fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; font-weight: normal; margin: 0; }
 .solo-jefe[hidden] { display: none !important; }
 @media (max-width: 640px) {
   .ocultar-movil { display: none; }
@@ -247,10 +250,13 @@ ul.lista li.nuevo { background: color-mix(in srgb, var(--marca2) 10%, transparen
       <div><label for="a-tipo">Tipo</label><select id="a-tipo">
         <option value="carta_oficial">Carta o mapa oficial</option><option value="articulo">Artículo en revista</option>
         <option value="tesis">Tesis o memoria</option><option value="informe">Informe (inédito o interno)</option>
-        <option value="congreso">Resumen de congreso</option><option value="otro">Otro</option></select></div>
+        <option value="congreso">Resumen de congreso</option>
+        <option value="datos_sig">Datos SIG (GDB, shapefile, KMZ) sin publicación</option>
+        <option value="planilla">Planilla o base de datos (edades, geoquímica, estructuras…)</option>
+        <option value="otro">Otro</option></select></div>
     </div>
     <div class="fila-flex">
-      <div><label for="a-escala">Mapa que incluye</label><select id="a-escala">
+      <div><label for="a-escala">Mapa o datos SIG, a escala</label><select id="a-escala">
         <option value="0">Sin mapa</option><option value="25000">1:25.000 o más detalle</option><option value="50000">1:50.000</option>
         <option value="100000">1:100.000</option><option value="250000">1:250.000</option><option value="1000000">Menos detalle</option></select></div>
       <div><label for="a-cob">Parte del área que cubre (%)</label><input id="a-cob" type="number" min="1" max="100" value="100"></div>
@@ -260,6 +266,17 @@ ul.lista li.nuevo { background: color-mix(in srgb, var(--marca2) 10%, transparen
       <div><label><input type="checkbox" id="a-edades"> Trae edades (radiométricas o fósiles)</label>
            <label><input type="checkbox" id="a-georref"> Mapa georreferenciado o en SIG</label></div>
     </div>
+    <fieldset class="formatos"><legend>En qué formato existe (no se sube: solo queda registrado)</legend>
+      <label><input type="checkbox" name="a-fmt" value="PDF"> PDF o papel</label>
+      <label><input type="checkbox" name="a-fmt" value="GDB" data-sig> GDB</label>
+      <label><input type="checkbox" name="a-fmt" value="Shapefile" data-sig> Shapefile</label>
+      <label><input type="checkbox" name="a-fmt" value="KMZ/KML" data-sig> KMZ / KML</label>
+      <label><input type="checkbox" name="a-fmt" value="Ráster georreferenciado" data-sig> Ráster georreferenciado</label>
+      <label><input type="checkbox" name="a-fmt" value="Planilla"> Planilla (Excel, CSV)</label>
+      <label><input type="checkbox" name="a-fmt" value="Otro"> Otro</label>
+    </fieldset>
+    <label for="a-ubic">Dónde está o a quién pedirlo</label>
+    <input id="a-ubic" maxlength="300" placeholder="Ej.: OneDrive del proyecto, biblioteca, pedir a la minera X">
     <p class="suave">Calidad según la rúbrica: <b id="a-calidad">—</b></p>
     <div class="fila-flex"><button class="btn" value="ok" style="flex:0 0 auto">Agregar</button><button class="btn sec" value="cancelar" formnovalidate style="flex:0 0 auto">Cancelar</button></div>
   </form>
