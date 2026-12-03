@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/idc.test.js"
+    "test": "node --test tests/idc.test.js tests/almacen.test.js"
   },
   "devDependencies": {
     "@turf/turf": "7.2.0",

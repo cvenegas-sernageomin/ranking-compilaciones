@@ -41,6 +41,12 @@ main { padding: 14px 16px 40px; max-width: 1180px; margin: 0 auto; }
 .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
 h2 { font-size: 16px; margin: 0 0 8px; } h3 { font-size: 15px; margin: 14px 0 6px; }
 .suave { color: var(--suave); font-size: 13.5px; }
+#aviso-cambio { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2000; max-width: min(92vw, 520px);
+  background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde); border-left: 4px solid var(--marca);
+  border-radius: 6px; padding: 8px 12px; font-size: 14px; box-shadow: 0 2px 10px rgb(0 0 0 / .15); }
+#aviso-cambio[data-fase="guardado"] { border-left-color: var(--ok); }
+#aviso-cambio[data-fase="encolado"] { border-left-color: var(--marca2); }
+#aviso-cambio[data-fase="rechazado"] { border-left-color: var(--malo); }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
 th { font-size: 12.5px; color: var(--suave); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
@@ -312,6 +318,8 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
   <ol id="pasos-instalar"></ol>
   <form method="dialog"><button class="btn">Entendido</button></form>
 </dialog>
+
+<div id="aviso-cambio" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/jszip.min.js"></script>

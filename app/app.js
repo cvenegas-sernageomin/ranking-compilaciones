@@ -1,8 +1,8 @@
-import { idc, montecarlo, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js';
+import { idc, montecarlo, pesosValidos, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js';
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v10';
+const APP_VER = 'v11';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);
@@ -124,7 +124,7 @@ function pintarRanking() {
     perfiles.map(p => `<option value="${esc(p.nombre)}" ${JSON.stringify(p.pesos) === actualTxt ? 'selected' : ''}>${esc(p.nombre)}${p.autor ? ` (${esc(p.autor)})` : ''}</option>`).join('');
   sel.onchange = () => {
     if (sel.value === '__def') pesos = { ...PESOS_DEFECTO };
-    else { const p = perfiles.find(x => x.nombre === sel.value); if (p) pesos = { ...p.pesos }; }
+    else { const p = perfiles.find(x => x.nombre === sel.value); if (p) usarPesos(p.pesos, `el perfil «${p.nombre}»`); }
     pesosUI(); pintar();
   };
 }
@@ -178,7 +178,7 @@ function verCongelado(rid) {
     return `<tr><td class="num">${f.puesto}</td><td>${esc(f.nombre)}</td><td class="num">${f2(f.v)}</td><td class="rango">${f.p05 === f.p95 ? `${f.p05}.º firme` : `${f.p05}.º–${f.p95}.º`}</td>
       <td class="num">${h ?? '—'}</td><td class="num">${d ? `<span class="${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>` : d === 0 ? '=' : 'ya no está'}</td></tr>`;
   }).join('');
-  $('#dr-usar').onclick = () => { pesos = { ...r.pesos }; pesosUI(); $('#d-ranking').close(); pintar(); };
+  $('#dr-usar').onclick = () => { usarPesos(r.pesos, `el ranking «${r.nombre}»`); pesosUI(); $('#d-ranking').close(); pintar(); };
   $('#dr-csv').onclick = () => descargarCSV(r.filas, r.pesos, `ranking-${slug(r.nombre)}`);
   $('#dr-borrar').hidden = !A.esJefe();
   $('#dr-borrar').onclick = async () => {
@@ -309,17 +309,26 @@ function listaCartas(det, interna) {
   return `<ul class="lista">${det.map(d => `<li><span class="chip">${esc(d.id)}</span><span style="flex:1">${esc(d.titulo || '')}
     <span class="suave">· ${escTxt(d.escala)}${d.anio ? ` · ${d.anio}` : ''} · cubre ${pct(d.cobertura)} · calidad ${f2(d.calidad)}${d.decae != null ? ` · distancia ×${f2(d.decae)}` : ''}${d.citada ? ' · <b>citada, sin huella: cobertura supuesta</b>' : ''}</span></span><span class="num">${f2(d.aporte)}</span></li>`).join('')}</ul>`;
 }
+// Por qué una referencia cae en el proyecto. En las precargadas `ubicacion` es { pid: 'alta'|'media' } (topónimo del
+// título; 'alta' = dos topónimos, topónimo + latitud citada o un dato puntual suyo dentro del área). En Andean Geology,
+// el lugar y la confianza vienen del visor. En los antecedentes manuales `ubicacion` es texto: dónde está el material.
+function ubicTxt(r) {
+  if ('lugar' in r) return `· lugar: ${esc(r.lugar || '¿?')}${r.confianza ? ` (confianza ${esc(r.confianza)} según Andean Geology)` : ''}`;
+  if (Array.isArray(r.citada_en) && r.conf)
+    return `· ubicación ${esc(r.conf)} (${r.conf === 'alta' ? 'varios indicios en el título o un dato puntual suyo dentro del área' : 'un topónimo del título'})`;
+  return '';
+}
 function listaRefs(det, descartadas) {
   const desc = new Set(descartadas || []);
   // las descartadas no vienen en el detalle (no cuentan): se muestran al final para poder reactivarlas
   const todas = [...det];
-  for (const r of inv.referencias) if (desc.has(r.id) && r.ubicacion?.[seleccion]) todas.push({ ...r, _id: r.id, aporte: 0, descartada: true });
+  for (const r of inv.referencias) if (desc.has(r.id) && r.ubicacion?.[seleccion]) todas.push({ ...r, _id: r.id, conf: r.ubicacion[seleccion], aporte: 0, descartada: true });
   for (const a of inv.andean) if (desc.has(a.id)) todas.push({ ...a, _id: a.id, aporte: 0, descartada: true });
   if (!todas.length) return '<p class="suave">Ninguno todavía.</p>';
   return `<ul class="lista">${todas.map(r => `<li class="${r.descartada ? 'descartada' : ''}">
     <span class="chip">${esc(TIPO_TXT[r.tipoOriginal || r.tipo] || r.tipo)}</span>
     <span style="flex:1">${esc(r.autores || r.cita || '')}${r.anio ? ` (${r.anio})` : ''}. ${esc(r.titulo || (r.texto || '').slice(0, 160))}
-      <span class="suave">${r.conf ? `· ubicación ${r.conf}` : ''}${r.citada_en?.length ? ` · citada en ${esc(r.citada_en.slice(0, 3).join(', '))}` : ''}${r.doi ? ` · doi ${esc(r.doi)}` : ''}${r.autorFicha ? ` · agregado por ${esc(r.autorFicha)}` : ''}${r.formatos?.length ? ` · <b>${esc(r.formatos.join(', '))}</b>` : ''}${r.ubicacion ? ` · dónde: ${esc(r.ubicacion)}` : ''}</span></span>
+      <span class="suave">${ubicTxt(r)}${r.citada_en?.length ? ` · citada en ${esc(r.citada_en.slice(0, 3).join(', '))}` : ''}${r.doi ? ` · doi ${esc(r.doi)}` : ''}${r.autorFicha ? ` · agregado por ${esc(r.autorFicha)}` : ''}${r.formatos?.length ? ` · <b>${esc(r.formatos.join(', '))}</b>` : ''}${typeof r.ubicacion === 'string' && r.ubicacion ? ` · dónde está: ${esc(r.ubicacion)}` : ''}</span></span>
     <span class="num">${f2(r.aporte)}</span>
     ${r.tipo === 'manual' || r.autorFicha != null ? `<button class="btn mini sec" data-borrar="${esc(r._id)}" title="Quitar">🗑</button>`
       : `<button class="btn mini sec" data-desc="${esc(r._id)}" data-estado="${r.descartada ? 1 : 0}" title="${r.descartada ? 'Volver a contar' : 'No corresponde'}">${r.descartada ? '↺' : '✕'}</button>`}
@@ -356,11 +365,26 @@ function abrirAntecedente(E) {
 }
 
 // ------------------------------------------------------------------ pesos
+// Pesos que vienen de afuera (perfil guardado, ranking congelado): si no sirven, se usan los por defecto y se avisa.
+function usarPesos(w, origen) {
+  const c = { ...PESOS_DEFECTO, ...w };
+  if (pesosValidos(c)) { pesos = c; return; }
+  pesos = { ...PESOS_DEFECTO };
+  alert(`Los pesos de ${origen} no sirven (C1 a C4 suman cero o hay valores fuera de rango). Se usan los pesos por defecto.`);
+}
 function pesosUI() {
   const cont = $('#sliders');
   cont.innerHTML = ['c1', 'c2', 'c3', 'c4', 'c5'].map(k => `<div><label for="w-${k}">${NOMBRE_C[k]}: <b id="wv-${k}">${pesos[k].toFixed(2)}</b></label>
-    <input type="range" id="w-${k}" min="0" max="1" step="0.01" value="${pesos[k]}"></div>`).join('');
-  cont.oninput = (e) => { const k = e.target.id?.slice(2); if (!k) return; pesos[k] = Number(e.target.value); $(`#wv-${k}`).textContent = pesos[k].toFixed(2); pintar(); };
+    <input type="range" id="w-${k}" min="0" max="1" step="0.01" value="${pesos[k]}"></div>`).join('') +
+    '<p id="w-aviso" class="suave" role="status" hidden>C1 a C4 no pueden quedar todos en cero: el índice no tendría con qué calcularse. Este peso queda en 0,01.</p>';
+  cont.oninput = (e) => {
+    const k = e.target.id?.slice(2); if (!k || !(k in pesos)) return;
+    const nuevo = { ...pesos, [k]: Number(e.target.value) };
+    const bloqueado = !pesosValidos(nuevo);
+    if (bloqueado) { nuevo[k] = 0.01; e.target.value = 0.01; }   // C1–C4 en cero: el último que baja queda en 0,01
+    $('#w-aviso').hidden = !bloqueado;
+    pesos = nuevo; $(`#wv-${k}`).textContent = pesos[k].toFixed(2); pintar();
+  };
   const pares = [['c1', 'c2'], ['c1', 'c3'], ['c1', 'c4'], ['c2', 'c3'], ['c2', 'c4'], ['c3', 'c4']];
   $('#ahp').innerHTML = pares.map(([a, b], i) => `<div class="fila-flex" style="align-items:center;margin:4px 0">
     <span style="flex:1 1 200px">${NOMBRE_C[a].slice(3)} <b>vs</b> ${NOMBRE_C[b].slice(3)}</span>
@@ -544,7 +568,19 @@ function instalarUI() {
   $('#bi-cerrar').onclick = () => { $('#banner-instalar').style.display = 'none'; try { sessionStorage.setItem('rankcomp.banner-cerrado', '1'); } catch { /* */ } };
   if (!matchMedia('(display-mode: standalone)').matches && !/iPhone|iPad/.test(navigator.userAgent)) setTimeout(() => { if (!promptInstalar) mostrarBanner(); }, 4000);
 }
-const alerta = (e) => alert(e.status === 403 ? `No permitido: ${e.message}.` : `No se pudo guardar: ${e.message}`);
+const alerta = (e) => alert((e.status === 403 ? `No permitido: ${e.message}.` : `No se pudo guardar: ${e.message}.`)
+  + (e.revertido ? ' El cambio se deshizo en pantalla: queda lo que está en el servidor.' : ''));
+// Estado de cada cambio en modo equipo: pendiente, guardado, en cola (sin conexión) o rechazado.
+const TXT_CAMBIO = { pendiente: 'Enviando cambio…', guardado: 'Cambio guardado en el servidor.',
+  encolado: 'Sin conexión: el cambio quedó en este navegador y se enviará al reconectar.', rechazado: 'Cambio rechazado por el servidor; se deshizo.' };
+let tAvisoCambio = null;
+addEventListener('rankcomp-cambio', (ev) => {
+  const el = $('#aviso-cambio'); if (!el) return;
+  const { fase } = ev.detail;
+  el.textContent = TXT_CAMBIO[fase] || ''; el.dataset.fase = fase; el.hidden = false;
+  clearTimeout(tAvisoCambio);
+  if (fase === 'guardado') tAvisoCambio = setTimeout(() => { el.hidden = true; }, 3000);
+});
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 iniciar().catch(e => { document.querySelector('main').innerHTML = `<div class="tarjeta">No se pudieron cargar los datos: ${esc(e.message)}</div>`; });

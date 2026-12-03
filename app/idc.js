@@ -194,7 +194,17 @@ export function c5Conflictos(nConflictos = 0, P = PARAM) {
   return { valor: Math.min(1, nConflictos / P.conflictosSaturan), n: nConflictos };
 }
 
+/** Los pesos sirven si C1–C4 son números ≥ 0 con suma positiva y C5 está en [0, 1]. */
+export function pesosValidos(w) {
+  if (!w) return false;
+  const k = ['c1', 'c2', 'c3', 'c4'];
+  if (!k.every(c => Number.isFinite(w[c]) && w[c] >= 0)) return false;
+  if (!Number.isFinite(w.c5) || w.c5 < 0 || w.c5 > 1) return false;
+  return k.reduce((s, c) => s + w[c], 0) > 0;
+}
+
 export function idc(comp, w = PESOS_DEFECTO) {
+  if (!pesosValidos(w)) throw new RangeError('Pesos inválidos: C1–C4 deben sumar más que cero');
   const s = w.c1 + w.c2 + w.c3 + w.c4;
   const base = (w.c1 * comp.c1.valor + w.c2 * comp.c2.valor + w.c3 * comp.c3.valor + w.c4 * comp.c4.valor) / s;
   return base * (1 - w.c5 * comp.c5.valor);

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as turf from '@turf/turf';
-import { evaluarProyecto, c3Antecedentes, prepararProyecto, idc, montecarlo, PESOS_DEFECTO } from '../app/idc.js';
+import { evaluarProyecto, c3Antecedentes, prepararProyecto, idc, montecarlo, pesosValidos, PESOS_DEFECTO } from '../app/idc.js';
 
 const hoja = (w, s, id = 'p', escala = 100000) =>
   ({ ...turf.bboxPolygon([w, s, w + 0.5, s + 0.5]), properties: { id, nombre: id, escala, hojas: [] } });
@@ -75,4 +75,18 @@ test('inventario real: Ollagüe (cubierta por la Hoja Ollagüe 1:250.000) tiene 
   const ev = Object.fromEntries(P.map(f => [f.properties.id, evaluarProyecto(turf, f, inv)]));
   assert.ok(ev.ollague.comp.c1.detalle.some(d => d.id === 'CGCH-40'));
   assert.ok(ev['la-pacana'].comp.c3.suma > ev.michilla.comp.c3.suma);
+});
+
+test('pesos C1–C4 todos en cero → error explícito, nunca NaN (auditoría A1)', () => {
+  const c = { c1: { valor: 0.5 }, c2: { valor: 0.2 }, c3: { valor: 0.7 }, c4: { valor: 0.1 }, c5: { valor: 0 } };
+  const cero = { c1: 0, c2: 0, c3: 0, c4: 0, c5: 0.5 };
+  assert.equal(pesosValidos(cero), false);
+  assert.throws(() => idc(c, cero), RangeError);
+  assert.throws(() => montecarlo({ a: c, b: c }, cero, 10), RangeError);
+  // con un solo peso positivo el IDC es exactamente ese componente
+  assert.equal(idc(c, { ...cero, c3: 0.01, c5: 0 }), 0.7);
+  assert.equal(pesosValidos({ ...PESOS_DEFECTO, c2: -0.1 }), false);
+  assert.equal(pesosValidos({ ...PESOS_DEFECTO, c5: 1.5 }), false);
+  assert.equal(pesosValidos({ ...PESOS_DEFECTO, c4: NaN }), false);
+  assert.equal(pesosValidos(PESOS_DEFECTO), true);
 });
