@@ -124,7 +124,7 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
     <div class="tarjeta">
       <div class="fila-flex" style="align-items:center">
         <div style="flex:2 1 260px"><h2 style="margin:0">Proyectos ordenados por el Índice de Disponibilidad para Compilación</h2>
-          <span class="suave">IDC = promedio ponderado de C1–C4, descontado por C5. Rango: el puesto en el 90 % de 1.000 sorteos de pesos (±30 %).</span></div>
+          <span class="suave">IDC = promedio ponderado de C1–C4, descontado por C5. Rango 90 %: estabilidad del puesto ante variación de los pesos (1.000 sorteos, ±30 %); no incluye la incertidumbre de las fuentes.</span></div>
         <div style="flex:0 1 220px"><label for="sel-perfil">Perfil de pesos</label><select id="sel-perfil"></select></div>
       </div>
     </div>
@@ -135,7 +135,7 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
           <th title="Entorno extrapolable"><span class="leyenda-c" style="background:var(--c2)"></span>C2</th>
           <th title="Antecedentes previos"><span class="leyenda-c" style="background:var(--c3)"></span>C3</th>
           <th title="Datos puntuales"><span class="leyenda-c" style="background:var(--c4)"></span>C4</th>
-          <th class="num" title="Conflictos (penaliza)">C5</th><th class="num">IDC</th><th>Rango 90 %</th></tr></thead>
+          <th class="num" title="Conflictos (penaliza)">C5</th><th class="num">IDC</th><th title="Puestos en el 90 % de 1.000 sorteos de pesos (±30 %). Solo varía los pesos: no la ubicación de referencias, coberturas ni parámetros.">Rango 90 % (pesos)</th></tr></thead>
         <tbody></tbody>
       </table>
       <p class="suave" id="estado-calculo"></p>
@@ -293,7 +293,7 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
 <dialog id="d-ranking" style="max-width:min(760px, calc(100% - 32px))">
   <h2 id="dr-titulo"></h2>
   <p class="suave" id="dr-meta"></p>
-  <div class="tabla-scroll"><table id="dr-tabla"><thead><tr><th>#</th><th>Proyecto</th><th class="num">IDC</th><th>Rango 90 %</th><th class="num">Hoy</th><th class="num">Cambio</th></tr></thead><tbody></tbody></table></div>
+  <div class="tabla-scroll"><table id="dr-tabla"><thead><tr><th>#</th><th>Proyecto</th><th class="num">IDC</th><th title="Puestos en el 90 % de 1.000 sorteos de pesos (±30 %). Solo varía los pesos: no la ubicación de referencias, coberturas ni parámetros.">Rango 90 % (pesos)</th><th class="num">Hoy</th><th class="num">Cambio</th></tr></thead><tbody></tbody></table></div>
   <div class="fila-flex" style="margin-top:12px">
     <button class="btn sec" id="dr-usar" style="flex:0 0 auto">Usar sus pesos</button>
     <button class="btn sec" id="dr-csv" style="flex:0 0 auto">CSV</button>
@@ -307,7 +307,7 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
     <div><h2>¿Para qué sirve?</h2><p>Ordena los proyectos de mapas compilatorios según cuánto material confiable hay para hacerlos. Más trabajos previos no siempre significa más calidad: cada fuente se pondera.</p></div>
     <div><h2>Lo que ya viene cargado</h2><p>Cartas oficiales georreferenciadas, referencias de las cartas vecinas ubicadas por topónimos IGM, artículos de Andean Geology y edades, estructuras, fósiles y yacimientos de las GDB publicadas.</p></div>
     <div><h2>Lo que agrega el equipo</h2><p>En «Proyecto»: descarta referencias que no corresponden, agrega tesis, informes inéditos o planillas con su rúbrica, y ajusta la escala, la extrapolabilidad del entorno y los conflictos conocidos.</p></div>
-    <div><h2>Pesos y robustez</h2><p>En «Pesos» el equipo acuerda cuánto vale cada componente. El rango 90 % dice si el puesto es firme o si depende de los pesos: si dos proyectos se cruzan, es empate.</p></div>
+    <div><h2>Pesos y robustez</h2><p>En «Pesos» el equipo acuerda cuánto vale cada componente. El rango 90 % dice si el puesto se mantiene al variar los pesos o si depende de ellos: si dos proyectos se cruzan, es empate. No mide la incertidumbre de las fuentes (referencias mal ubicadas, coberturas supuestas).</p></div>
   </div>
   <div class="puntos-ayuda" id="puntos-ayuda"></div>
   <div class="fila-flex"><button class="btn sec" id="ay-ant" style="flex:0 0 auto">Anterior</button><button class="btn" id="ay-sig" style="flex:0 0 auto">Siguiente</button></div>

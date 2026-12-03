@@ -216,13 +216,19 @@ export function montecarlo(comps, w = PESOS_DEFECTO, n = 1000, amp = 0.3, semill
   const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };
   const ids = Object.keys(comps);
   const rangos = Object.fromEntries(ids.map(id => [id, []]));
+  // Inversiones: en qué fracción de los sorteos cada par queda en orden contrario al de los pesos elegidos
+  const v0 = Object.fromEntries(ids.map(id => [id, idc(comps[id], w)]));
+  const invierte = Object.fromEntries(ids.map(id => [id, Object.fromEntries(ids.filter(o => o !== id).map(o => [o, 0]))]));
   for (let k = 0; k < n; k++) {
     const wk = Object.fromEntries(Object.entries(w).map(([c, v]) => [c, v * (1 - amp + 2 * amp * rnd())]));
-    const orden = ids.map(id => [id, idc(comps[id], wk)]).sort((a, b) => b[1] - a[1]);
+    const vk = Object.fromEntries(ids.map(id => [id, idc(comps[id], wk)]));
+    const orden = ids.map(id => [id, vk[id]]).sort((a, b) => b[1] - a[1]);
     orden.forEach(([id], r) => rangos[id].push(r + 1));
+    for (const a of ids) for (const b of ids) if (a !== b && v0[a] > v0[b] && vk[a] < vk[b]) { invierte[a][b]++; invierte[b][a]++; }
   }
   const q = (a, p) => { const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * b.length))]; };
-  return Object.fromEntries(ids.map(id => [id, { mediana: q(rangos[id], 0.5), p05: q(rangos[id], 0.05), p95: q(rangos[id], 0.95) }]));
+  return Object.fromEntries(ids.map(id => [id, { mediana: q(rangos[id], 0.5), p05: q(rangos[id], 0.05), p95: q(rangos[id], 0.95),
+    inversiones: Object.fromEntries(Object.entries(invierte[id]).filter(([, c]) => c > 0).map(([o, c]) => [o, c / n])) }]));
 }
 
 // Geofísica disponible solo si el proyecto tiene hojas y TODAS la tienen ([].every() es true: no sirve solo)
@@ -262,4 +268,25 @@ export function evaluarProyecto(turf, feat, inv, extra = {}, P = PARAM) {
     c5: c5Conflictos(extra.conflictos || 0, P),
   };
   return { id: pid, nombre: feat.properties.nombre, escala: pp.E, areaKm2: pp.areaM2 / 1e6, anilloKm: pp.anchoKm, comp };
+}
+
+// ------------------------------------------------------------------ evidencia y cifras del inventario
+/** Igual que norm() de tools/precargar.py: sin tildes, minúsculas, espacios simples. */
+export const normTopo = (s) => String(s ?? '').normalize('NFD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Topónimos del proyecto que nombra el título (la misma regla que usa precargar.py para ubicar la referencia). */
+export function toponimosEn(r, claves = []) {
+  const t = ` ${normTopo(r.titulo || r.texto)} `;
+  return claves.filter(k => t.includes(` ${k} `));
+}
+/** Cifras de la metodología, siempre calculadas del inventario publicado (auditoría A4). */
+export function cifrasInventario(inv) {
+  return {
+    generado: inv.generado.slice(0, 10),
+    proyectos: Object.keys(inv.toponimos || {}).length,
+    cartas: inv.cartas.length,
+    cartasConReferencias: new Set(inv.referencias.flatMap(r => r.citada_en || [])).size,
+    referencias: inv.referencias.length,
+    referenciasUbicadas: inv.referencias.filter(r => Object.keys(r.ubicacion || {}).length).length,
+    andean: inv.andean.length,
+  };
 }
