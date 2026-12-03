@@ -1,8 +1,8 @@
-import { idc, montecarlo, pesosValidos, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js';
+import { idc, montecarlo, pesosValidos, toponimosEn, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js';
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v11';
+const APP_VER = 'v12';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);
@@ -114,7 +114,7 @@ function pintarRanking() {
       ${['c1', 'c2', 'c3', 'c4'].map(c => `<td>${barra(f.comp[c].valor, COLOR_C[c])}<span class="suave">${f2(f.comp[c].valor)}</span></td>`).join('')}
       <td class="num">${f.comp.c5.n || '—'}</td>
       <td class="num idc">${f2(f.v)}</td>
-      <td class="rango">${f.mc.p05 === f.mc.p95 ? `${f.mc.p05}.º firme` : `${f.mc.p05}.º–${f.mc.p95}.º`}${f.empate.length ? `<span class="empate" title="Se cruza con ${esc(f.empate.join(', '))}">empate</span>` : ''}</td>
+      <td class="rango">${f.mc.p05 === f.mc.p95 ? `${f.mc.p05}.º estable` : `${f.mc.p05}.º–${f.mc.p95}.º`}${f.empate.length ? `<span class="empate" title="${esc(textoEmpate(f))}">empate</span>` : ''}</td>
     </tr>`).join('');
   $('#t-ranking tbody').onclick = (e) => { const tr = e.target.closest('tr'); if (tr) { seleccion = tr.dataset.pid; mostrar('proyecto'); } };
   pintarCongelados();
@@ -175,7 +175,7 @@ function verCongelado(rid) {
     ${r.nota ? `<br><b>Nota:</b> ${esc(r.nota)}` : ''}<br>«Hoy» es el puesto con los datos y pesos que tienes ahora en pantalla.`;
   $('#dr-tabla tbody').innerHTML = r.filas.map(f => {
     const h = hoy[f.id], d = h ? f.puesto - h : null;
-    return `<tr><td class="num">${f.puesto}</td><td>${esc(f.nombre)}</td><td class="num">${f2(f.v)}</td><td class="rango">${f.p05 === f.p95 ? `${f.p05}.º firme` : `${f.p05}.º–${f.p95}.º`}</td>
+    return `<tr><td class="num">${f.puesto}</td><td>${esc(f.nombre)}</td><td class="num">${f2(f.v)}</td><td class="rango">${f.p05 === f.p95 ? `${f.p05}.º estable` : `${f.p05}.º–${f.p95}.º`}</td>
       <td class="num">${h ?? '—'}</td><td class="num">${d ? `<span class="${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>` : d === 0 ? '=' : 'ya no está'}</td></tr>`;
   }).join('');
   $('#dr-usar').onclick = () => { usarPesos(r.pesos, `el ranking «${r.nombre}»`); pesosUI(); $('#d-ranking').close(); pintar(); };
@@ -313,9 +313,12 @@ function listaCartas(det, interna) {
 // título; 'alta' = dos topónimos, topónimo + latitud citada o un dato puntual suyo dentro del área). En Andean Geology,
 // el lugar y la confianza vienen del visor. En los antecedentes manuales `ubicacion` es texto: dónde está el material.
 function ubicTxt(r) {
-  if ('lugar' in r) return `· lugar: ${esc(r.lugar || '¿?')}${r.confianza ? ` (confianza ${esc(r.confianza)} según Andean Geology)` : ''}`;
-  if (Array.isArray(r.citada_en) && r.conf)
-    return `· ubicación ${esc(r.conf)} (${r.conf === 'alta' ? 'varios indicios en el título o un dato puntual suyo dentro del área' : 'un topónimo del título'})`;
+  if ('lugar' in r) return `· ${r.lugar ? `lugar: ${esc(r.lugar)}` : 'ubicada por su huella'}${r.confianza ? ` (confianza ${esc(r.confianza)} según Andean Geology)` : ''}`;
+  if (Array.isArray(r.citada_en) && r.conf) {
+    const tp = toponimosEn(r, inv.toponimos?.[seleccion]);
+    const base = tp.length ? `topónimo${tp.length > 1 ? 's' : ''} del título: ${tp.map(esc).join(', ')}` : 'dato puntual de la obra dentro del área';
+    return `· ubicación ${esc(r.conf)} (${base}${r.conf === 'alta' && tp.length === 1 ? ' + latitud citada o dato puntual' : ''})`;
+  }
   return '';
 }
 function listaRefs(det, descartadas) {
@@ -364,6 +367,12 @@ function abrirAntecedente(E) {
   d.showModal();
 }
 
+// Con quién se cruza y en qué fracción de los sorteos de pesos se invierte el orden
+function textoEmpate(f) {
+  const invs = f.mc.inversiones || {};
+  const porNombre = Object.fromEntries(Object.entries(invs).map(([id, x]) => [evals[id]?.nombre ?? id, x]));
+  return 'Se cruza con ' + f.empate.map(n => porNombre[n] != null ? `${n} (orden invertido en ${porNombre[n] < 0.01 ? 'menos de 1' : Math.round(porNombre[n] * 100)} % de los sorteos de pesos)` : n).join(', ');
+}
 // ------------------------------------------------------------------ pesos
 // Pesos que vienen de afuera (perfil guardado, ranking congelado): si no sirven, se usan los por defecto y se avisa.
 function usarPesos(w, origen) {

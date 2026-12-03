@@ -29,7 +29,7 @@ a { color: var(--marca); }
 <main>
 <p class="suave"><a href="./">← Volver al ranking</a></p>
 <h1>Índice de Disponibilidad para Compilación (IDC)</h1>
-<p class="suave">Metodología v1 · 27 de noviembre de 2026 · Ranking de proyectos de mapas compilatorios</p>
+<p class="suave">Metodología v1.1 · 3 de diciembre de 2026 (v1: 27 de noviembre) · Ranking de proyectos de mapas compilatorios</p>
 
 <h2>1. Problema</h2>
 <p>Los proyectos de mapas compilatorios se priorizan según el material disponible para compilarlos. Contar trabajos previos no basta:
@@ -41,7 +41,7 @@ entrega un orden e indica cuánto depende de los pesos elegidos.</p>
 <p><b>Carta</b>: publicación oficial de SERNAGEOMIN. <b>Hoja</b>: unidad de la grilla del Plan Nacional de Geología. <b>Proyecto</b>: una o más hojas a compilar. Para cada proyecto (polígono <i>A</i>, escala objetivo <i>E</i>) se calculan cinco componentes entre 0 y 1.</p>
 <table>
 <tr><th>Componente</th><th>Pregunta</th><th>Fuente precargada</th></tr>
-<tr><td><b>C1</b> Cobertura oficial interna</td><td>¿Qué parte del área ya tiene carta oficial, y de qué calidad?</td><td>Huellas de 193 cartas (manifest de cartas georreferenciadas + GDB del portal)</td></tr>
+<tr><td><b>C1</b> Cobertura oficial interna</td><td>¿Qué parte del área ya tiene carta oficial, y de qué calidad?</td><td>Huellas de las cartas oficiales que tocan los proyectos o su entorno: <span data-cifra="cartas">83</span> en el inventario (manifest de cartas georreferenciadas + GDB del portal + láminas sin GDB)</td></tr>
 <tr><td><b>C2</b> Entorno extrapolable</td><td>¿Cuánto material confiable rodea el área y se puede extender hacia ella?</td><td>Cartas y datos puntuales del anillo</td></tr>
 <tr><td><b>C3</b> Antecedentes previos</td><td>¿Qué trabajos publicados o inéditos tratan el área?</td><td>Referencias de las cartas vecinas, Andean Geology, aportes del equipo</td></tr>
 <tr><td><b>C4</b> Datos puntuales</td><td>¿Hay dataciones, datos estructurales (actitudes de estratificación, foliación y fallas), localidades fosilíferas y yacimientos repartidos por el área?</td><td>Puntos de las GDB publicadas (visor GeoChile)</td></tr>
@@ -61,7 +61,12 @@ E y e = denominadores de la escala del proyecto y de la carta (p. ej., 100.000 y
 
 <h3>2.2 C1 · Cobertura oficial interna</h3>
 <span class="f">C1 = 1 − Π (1 − cobertura_i × q_i)</span>
-<p>La combinación «1 − producto» evita que dos cartas superpuestas sumen más del 100 %. Las cartas oficiales que aparecen <i>citadas</i>
+<p>La combinación «1 − producto» evita que dos cartas superpuestas sumen más del 100 %. C1 es una <b>cobertura ponderada por
+calidad</b>, no la superficie cartografiada: cada carta aporta su fracción del área multiplicada por su calidad, y los aportes se
+combinan como si fueran independientes. Cuando las huellas se superponen mucho, la combinación queda por debajo de la superficie
+realmente cubierta; cuando no se superponen, coincide casi con ella. Comparada con la unión geométrica de las huellas (sin calidad,
+<code>node tools/comparar_union_c1.mjs</code>, inventario del 2026-12-01): igual en siete proyectos, −0,02 en Sierra Moreno (4 cartas)
+y −0,22 en Copaquire-Ujina (6 cartas superpuestas: 0,77 frente a 0,99 de superficie cubierta). Las cartas oficiales que aparecen <i>citadas</i>
 en las referencias ubicadas en el área, pero que no tienen huella georreferenciada, entran con una cobertura supuesta de 30 % y un
 factor 0,8 por escala desconocida. No se cuentan si son la misma carta que ya entró por su huella (mismo año ±1 y una palabra
 distintiva del título en común).</p>
@@ -127,12 +132,15 @@ proyecto; C5 = 0 no implica ausencia de conflictos.</p>
 <p>Los pesos son una decisión del equipo y tienen incertidumbre. La plataforma sortea 1.000 veces los pesos (cada uno ±30 %,
 distribución uniforme) y registra el puesto de cada proyecto. El «rango 90 %» es el intervalo de puestos en el que cae el proyecto
 el 90 % de las veces. Si el intervalo de un proyecto se cruza con el del vecino, se marca <b>empate</b>: su orden depende de los
-pesos elegidos y no del material. El sorteo no varía las constantes internas (factores de año, escala, tipo y método); su
-incertidumbre no está incluida en el rango 90 %.</p>
+pesos elegidos y no del material; al pasar el cursor sobre «empate» se ve en qué porcentaje de los sorteos se invierte el orden de
+cada par. Un puesto «estable» lo es <b>solo frente a esta variación de los pesos</b>. El sorteo no varía la ubicación de las
+referencias, la cobertura de las cartas (huellas rectangulares, cobertura supuesta de las cartas citadas), los factores de calidad
+(año, escala, tipo, método), las constantes de saturación ni las fuentes que faltan; esa incertidumbre no está incluida en el
+rango 90 %. La del ancho del anillo se probó aparte (§2.3).</p>
 
 <h2>4. Ubicación de las referencias</h2>
-<p>Las referencias se extraen de la sección «Referencias» de los PDF de las cartas oficiales del entorno de cada proyecto (41 cartas;
-2.757 referencias distintas). Una referencia se asigna a un proyecto si su <b>título</b> nombra un topónimo oficial del IGM
+<p>Las referencias se extraen de la sección «Referencias» de los PDF de las cartas oficiales del entorno de cada proyecto (<span data-cifra="cartasConReferencias">38</span> cartas
+con referencias en el inventario; <span data-cifra="referencias">2.604</span> referencias distintas, incluidas las citadas en los datos puntuales). Una referencia se asigna a un proyecto si su <b>título</b> nombra un topónimo oficial del IGM
 (escala 1:50.000) que está dentro del proyecto.</p>
 <ul>
 <li>Se descartan palabras genéricas («Cerro», «Quebrada», «Blanco», «Esperanza»…) y topónimos con homónimos conocidos en otras
@@ -141,7 +149,7 @@ regiones («El Salvador», «Mejillones», «Escondida»).</li>
 <li>Confianza «alta» con dos o más coincidencias (o un dato puntual dentro del área); «media» con una (pesa 0,6).</li>
 <li>Los artículos de Andean Geology aportan según la fracción de su huella que cae dentro del proyecto.</li>
 </ul>
-<p>Con estas reglas, 102 referencias quedan ubicadas en alguno de los 9 proyectos. No se ha medido la tasa de falsos positivos ni de trabajos omitidos: por eso cada
+<p>Con estas reglas, <span data-cifra="referenciasUbicadas">112</span> referencias quedan ubicadas en alguno de los <span data-cifra="proyectos">9</span> proyectos; la ficha de cada una muestra el topónimo que la ubicó. No se ha medido la tasa de falsos positivos ni de trabajos omitidos: por eso cada
 referencia tiene el botón ✕ «no corresponde», que la saca del cálculo para todo el equipo y deja registrado quién y por qué.</p>
 
 <h2>5. Supuestos y límites</h2>
@@ -185,8 +193,19 @@ SIG del portal de publicaciones.</li>
 <li>Catálogo georreferenciado de artículos de Andean Geology (elaboración propia, visor Andean Geology).</li>
 <li>Hojas del Plan Nacional de Geología: <code>PNG Norte.kmz</code>.</li>
 </ul>
+<p class="suave">Las cifras del inventario de esta página (cartas, referencias, proyectos) corresponden al inventario publicado del
+<span data-cifra="generado">2026-12-01</span> y se leen de él al abrir la página; una prueba automática comprueba que el texto coincida.</p>
 <p class="suave">Para actualizar los datos precargados: <code>python tools/precargar.py</code> (regenera <code>app/datos/inventario.json</code>;
 los descartes y antecedentes del equipo se conservan porque apuntan a identificadores estables).</p>
 </main>
+<script type="module">
+// Auditoría A4: las cifras se leen del inventario publicado, no quedan fijas en el texto.
+import { cifrasInventario } from './idc.js';
+const fmt = (v) => typeof v === 'number' ? v.toLocaleString('es-CL') : v;
+fetch('datos/inventario.json').then(r => r.json()).then(inv => {
+  const c = cifrasInventario(inv);
+  document.querySelectorAll('[data-cifra]').forEach(el => { if (el.dataset.cifra in c) el.textContent = fmt(c[el.dataset.cifra]); });
+}).catch(() => { /* sin conexión: queda el texto de la última publicación */ });
+</script>
 </body>
 </html>

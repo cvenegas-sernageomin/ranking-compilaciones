@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as turf from '@turf/turf';
-import { evaluarProyecto, c3Antecedentes, prepararProyecto, idc, montecarlo, pesosValidos, PESOS_DEFECTO } from '../app/idc.js';
+import { evaluarProyecto, c3Antecedentes, prepararProyecto, idc, montecarlo, pesosValidos, toponimosEn, cifrasInventario, PESOS_DEFECTO } from '../app/idc.js';
 
 const hoja = (w, s, id = 'p', escala = 100000) =>
   ({ ...turf.bboxPolygon([w, s, w + 0.5, s + 0.5]), properties: { id, nombre: id, escala, hojas: [] } });
@@ -89,4 +89,39 @@ test('pesos C1–C4 todos en cero → error explícito, nunca NaN (auditoría A1
   assert.equal(pesosValidos({ ...PESOS_DEFECTO, c5: 1.5 }), false);
   assert.equal(pesosValidos({ ...PESOS_DEFECTO, c4: NaN }), false);
   assert.equal(pesosValidos(PESOS_DEFECTO), true);
+});
+
+test('Monte Carlo: inversiones por par (auditoría A6): el claro ganador nunca se invierte; los casi iguales sí, simétrico', () => {
+  const c = (v) => ({ c1: { valor: v }, c2: { valor: v }, c3: { valor: v }, c4: { valor: v }, c5: { valor: 0 } });
+  const mix = (a, b) => ({ c1: { valor: a }, c2: { valor: b }, c3: { valor: a }, c4: { valor: b }, c5: { valor: 0 } });
+  const r = montecarlo({ top: c(0.9), x: mix(0.40, 0.42), y: mix(0.42, 0.40) }, PESOS_DEFECTO, 500);
+  assert.deepEqual(r.top.inversiones, {});
+  assert.ok(r.x.inversiones.y > 0.05 && r.x.inversiones.y < 0.95, JSON.stringify(r.x));
+  assert.equal(r.x.inversiones.y, r.y.inversiones.x);
+});
+
+const invReal = () => JSON.parse(readFileSync(new URL('../app/datos/inventario.json', import.meta.url)));
+
+test('ubicación «media» = exactamente un topónimo del título (misma regla que precargar.py, contada de nuevo en JS)', () => {
+  const inv = invReal();
+  let n = 0;
+  for (const r of inv.referencias) for (const [pid, conf] of Object.entries(r.ubicacion || {})) {
+    const tp = toponimosEn(r, inv.toponimos[pid]);
+    if (conf === 'media') { assert.equal(tp.length, 1, `${r.id} ${pid}: ${tp}`); n++; }
+  }
+  assert.ok(n > 50, `solo ${n} referencias «media»`);
+});
+
+test('las cifras escritas en metodologia.html coinciden con el inventario publicado (auditoría A4)', () => {
+  const html = readFileSync(new URL('../app/metodologia.html', import.meta.url), 'utf8');
+  const c = cifrasInventario(invReal());
+  const spans = [...html.matchAll(/data-cifra="(\w+)">([^<]*)</g)];
+  assert.ok(spans.length >= 5);
+  for (const [, k, txt] of spans) {
+    assert.ok(k in c, `cifra desconocida ${k}`);
+    const esperado = typeof c[k] === 'number' ? c[k].toLocaleString('es-CL') : c[k];
+    assert.equal(txt, esperado, `${k}: el texto dice ${txt}, el inventario ${esperado}`);
+  }
+  // y no quedan las cifras viejas fijas
+  assert.ok(!/193 cartas|102 referencias|2\.757/.test(html));
 });
