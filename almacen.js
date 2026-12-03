@@ -50,13 +50,25 @@ export async function sincronizar() {
 }
 
 // Aplica el cambio localmente al tiro y lo manda (o lo encola si no hay red).
+// Si el servidor lo rechaza (4xx), se deshace en la copia local: no queda a la vista un valor que no se guardó.
+// Estados que se avisan a la app (evento 'rankcomp-cambio'): pendiente → guardado | encolado | rechazado.
+const avisarCambio = (fase, extra = {}) => dispatchEvent(new CustomEvent('rankcomp-cambio', { detail: { fase, ...extra } }));
 async function cambio(m, r, b, aplicar) {
+  const previo = structuredClone(estado), vigente = estado;
   aplicar(estado); guardar(K_ESTADO, estado);
   if (!conf().equipo) return 'local';
-  try { await llamar(m, r, b); refrescarLuego(); return 'ok'; }
+  avisarCambio('pendiente');
+  try { await llamar(m, r, b); refrescarLuego(); avisarCambio('guardado'); return 'ok'; }
   catch (e) {
-    if (e.status && e.status < 500) throw e;              // error de datos o de código: avisar
-    const cola = leer(K_COLA, []); cola.push({ m, r, b }); guardar(K_COLA, cola); return 'encolado';
+    if (e.status && e.status < 500) {                     // error de datos, permiso o código: deshacer y avisar
+      if (estado === vigente) { estado = previo; guardar(K_ESTADO, estado); }   // si entretanto llegó el estado del servidor, ese manda
+      e.revertido = true; avisarCambio('rechazado', { mensaje: e.message, status: e.status });
+      dispatchEvent(new Event('rankcomp-estado'));
+      refrescarLuego();
+      throw e;
+    }
+    const cola = leer(K_COLA, []); cola.push({ m, r, b }); guardar(K_COLA, cola);
+    avisarCambio('encolado'); return 'encolado';
   }
 }
 // Tras un cambio, vuelve a leer el estado (trae la bitácora y lo que hicieron otros) y avisa a la app.
