@@ -29,10 +29,10 @@ a { color: var(--marca); }
 <main>
 <p class="suave"><a href="./">← Volver al ranking</a></p>
 <h1>Índice de Disponibilidad para Compilación (IDC)</h1>
-<p class="suave">Metodología v1.1 · 3 de diciembre de 2026 (v1: 27 de noviembre) · Ranking de proyectos de mapas compilatorios</p>
+<p class="suave">Metodología v1.2 · 17 de diciembre de 2026 (v1.1: 3 de diciembre; v1: 27 de noviembre) · Ranking de proyectos de mapas compilatorios</p>
 
 <h2>1. Problema</h2>
-<p>Los proyectos de mapas compilatorios se priorizan según el material disponible para compilarlos. Contar trabajos previos no basta:
+<p>El IDC ordena los proyectos de mapas compilatorios según el material disponible para compilarlos; es un insumo para priorizar, no la priorización misma, que considera además la importancia y la urgencia de cada área (§5). Contar trabajos previos no basta:
 un área muy estudiada puede tener mucho material de poca calidad, y un área con poco trabajo previo puede estar rodeada de cartas
 oficiales modernas cuyo contenido se puede extender hacia ella. El IDC separa esas fuentes, pondera cada una por su calidad y
 entrega un orden e indica cuánto depende de los pesos elegidos.</p>
@@ -57,7 +57,7 @@ f_escala = 1 si la carta tiene igual o más detalle que E; si no, (E / e)^0,7
 f_año    = 1 (desde 2000) · 0,85 (1980–1999) · 0,7 (antes de 1980)
 f_GDB    = 1 con GDB · 0,9 solo lámina
 E y e = denominadores de la escala del proyecto y de la carta (p. ej., 100.000 y 250.000)</span>
-<p class="suave">El corte de 2000 aproxima la llegada de la geocronología moderna y de la cartografía digital a la serie; el exponente 0,7 refleja que una carta menos detallada aporta unidades y edades, pero no contactos al detalle del proyecto. Ambos son juicios editables. Ejemplo: la Hoja Ollagüe 1:250.000 (1980) para un proyecto 1:100.000 vale (100/250)^0,7 × 0,85 × 0,9 ≈ 0,40.</p>
+<p class="suave">Los cortes de 1980 y 2000 son juicios: el de 2000 aproxima la llegada de la geocronología moderna y de la cartografía digital a la serie; el de 1980 es un criterio del equipo; el exponente 0,7 refleja que una carta menos detallada aporta unidades y edades, pero no contactos al detalle del proyecto. Todos son juicios editables. Ejemplo: la carta Hoja Ollagüe, 1:250.000 (Ramírez y Huete, 1980; Carta Geológica de Chile N.º 40), para un proyecto 1:100.000 vale (100/250)^0,7 × 0,85 × 0,9 ≈ 0,40.</p>
 
 <h3>2.2 C1 · Cobertura oficial interna</h3>
 <span class="f">C1 = 1 − Π (1 − cobertura_i × q_i)</span>
@@ -65,7 +65,7 @@ E y e = denominadores de la escala del proyecto y de la carta (p. ej., 100.000 y
 calidad</b>, no la superficie cartografiada: cada carta aporta su fracción del área multiplicada por su calidad, y los aportes se
 combinan como si fueran independientes. Cuando las huellas se superponen mucho, la combinación queda por debajo de la superficie
 realmente cubierta; cuando no se superponen, coincide casi con ella. Comparada con la unión geométrica de las huellas (sin calidad,
-<code>node tools/comparar_union_c1.mjs</code>, inventario del 2026-12-01): igual en siete proyectos, −0,02 en Sierra Moreno (4 cartas)
+<code>node tools/comparar_union_c1.mjs</code>, inventario del 2026-12-01): igual en siete proyectos, −0,02 en Sierra de Moreno (4 cartas)
 y −0,22 en Copaquire-Ujina (6 cartas superpuestas: 0,77 frente a 0,99 de superficie cubierta). Las cartas oficiales que aparecen <i>citadas</i>
 en las referencias ubicadas en el área, pero que no tienen huella georreferenciada, entran con una cobertura supuesta de 30 % y un
 factor 0,8 por escala desconocida. No se cuentan si son la misma carta que ya entró por su huella (mismo año ±1 y una palabra
@@ -80,7 +80,7 @@ d_i = distancia del centro del proyecto al centro de la carta, menos el semilado
 miden igual que C4. Esto importa porque en las áreas sin carta moderna los datos se acumulan justo en el borde: en Sierra de Moreno
 no hay dataciones dentro del área del proyecto, pero hay 825 a menos de ~25 km de su borde.</p>
 <p>La <b>extrapolabilidad</b> (alta 1,0; media 0,7; baja 0,4) la fija el geólogo: depende de si las unidades del entorno continúan
-hacia el área (p. ej., una franja de orientación N-S que cruza el borde, o una ignimbrita que se extiende hacia el área; en cambio, un edificio volcánico o un plutón del entorno no se extrapola) o si el área tiene un dominio geológico distinto. Por defecto es «media».</p>
+hacia el área (p. ej., una unidad o franja morfoestructural de rumbo N-S que continúa a través del borde, o una ignimbrita que se extiende hacia el área; en cambio, en general no se extrapola un edificio volcánico ni un plutón del entorno, cuyos límites son locales) o si el área tiene un dominio geológico distinto. Por defecto es «media».</p>
 <p><b>Ancho del anillo: criterio, no calibración.</b> Que crezca con √área es deliberado (el entorno se mide en proporción al tamaño del
 proyecto: unos 27 km para una hoja de 30'×30'); el factor 0,5 y el mínimo de 20 km se fijaron por criterio. Prueba de sensibilidad
 (1 de diciembre de 2026, con los antecedentes y descartes del equipo): con factor 0,3, 0,5 y 0,7 y mínimo de 10, 20 y 30 km
@@ -92,12 +92,12 @@ más grande). Para repetirla: <code>node tools/sensibilidad_anillo.mjs estado.js
 C3 = 1 − e^(−Σ calidad_i / x0)        x0 = 4 × √(área / 2.860 km²)</span>
 <table>
 <tr><th>Tipo</th><th>Peso</th></tr>
-<tr><td>Carta o mapa oficial</td><td>0,90</td></tr><tr><td>Artículo en revista</td><td>0,80</td></tr>
+<tr><td>Carta o mapa oficial (solo si lo agrega el equipo; las citadas en referencias entran en C1)</td><td>0,90</td></tr><tr><td>Artículo en revista</td><td>0,80</td></tr>
 <tr><td>Tesis de posgrado o memoria de título</td><td>0,60</td></tr><tr><td>Informe Registrado o inédito; referencia de un dato puntual</td><td>0,50</td></tr>
 <tr><td>Resumen de congreso</td><td>0,35</td></tr><tr><td>Otro</td><td>0,30</td></tr>
 </table>
-<p>El rendimiento es <b>decreciente</b>: el décimo trabajo aporta menos que el primero, y treinta resúmenes antiguos aportan bastante
-menos que su número, aunque pueden igualar a tres trabajos modernos con mapa (la prueba exige que no los superen en más de 25 %). La saturación crece con la raíz del área (2.860 km² ≈ una hoja de 30′×30′ a esta latitud), porque un área más grande necesita más trabajos para el
+<p>El rendimiento es <b>decreciente</b>: el décimo trabajo aporta menos que el primero, y treinta resúmenes de congreso anteriores a 1980 y ubicados con confianza media aportan bastante
+menos que su número, aunque pueden igualar a tres trabajos modernos con mapa (la prueba exige que no los superen en más de 25 %). La saturación crece con la raíz del área (2.860 km² ≈ una hoja de 30′×30′ a unos 22° S), porque un área más grande necesita más trabajos para el
 mismo nivel de conocimiento, pero no en proporción directa. Las cartas oficiales citadas cuentan en C1, no en C3. Se cuenta una vez el mismo trabajo citado en varias cartas (primer
 autor + año + inicio del título).</p>
 <p><b>Antecedentes agregados por el equipo</b> usan una rúbrica en lugar del peso por tipo. Además de los tipos de la tabla, se registran
@@ -112,27 +112,27 @@ f_mapa = 0,6 sin mapa; si tiene mapa, f_escala respecto de E</span>
 <span class="f">celda = 1 cm a la escala E  (1 km a 1:100.000; 2,5 km a 1:250.000)
 fracción_tipo = Σ calidad de la mejor muestra por celda / n.º de celdas
 valor_tipo = 1 − e^(−fracción_tipo / f0_tipo)
-C4 = mín(1; 0,45·dataciones + 0,25·estructurales + 0,20·fósiles + 0,10·yacimientos + 0,05 si hay aeromagnetometría o gravimetría en toda el área)</span>
+C4 = mín(1; 0,45·dataciones + 0,25·estructurales + 0,20·fósiles + 0,10·yacimientos + 0,05 si hay levantamiento aeromagnético o gravimétrico que cubra toda el área)</span>
 <p>Se mide <b>cuánto del área está cubierta</b> por datos, no cuántos datos hay: cien dataciones en un mismo afloramiento valen como
 una celda. Usar celdas de 1 cm a la escala del proyecto hace comparables proyectos de escalas distintas. Las dataciones se ponderan
-hoy por método (U-Pb y Ar-Ar 1,0; Re-Os 0,9; ¹⁴C 0,8; K-Ar 0,7; Rb-Sr, Sm-Nd y trazas de fisión 0,6; sin método 0,4). Es una
+hoy por método (U-Pb y ⁴⁰Ar/³⁹Ar 1,0; Re-Os 0,9; radiocarbono (¹⁴C) 0,8; K-Ar 0,7; Rb-Sr, Sm-Nd y trazas de fisión 0,6; sin método declarado 0,4; valores fijados por criterio). Es una
 simplificación por revisar: lo que importa es qué evento fecha cada edad, y esa ponderación por tipo de edad está pendiente (ver §5).</p>
 <p><b>Calibración.</b> f0 es la mediana de la fracción de celdas con dato en 84 cartas de la serie Geología Básica 1:100.000 ya
 publicadas (<code>tools/calibrar.mjs</code>): edades 1,25 %, estructuras 2,5 %, fósiles 0,2 % y yacimientos 0,7 %. Un área con tanto
-dato como una carta publicada típica obtiene 0,63 en ese tipo. f0 se calibró con celdas de 1 km; en proyectos 1:250.000
+dato como una carta publicada típica obtiene 0,63 en ese tipo. La calibración cuenta celdas sin ponderar por método; en dataciones, un área con datos K-Ar o de método no declarado queda bajo 0,63 aunque tenga la misma densidad. f0 se calibró con celdas de 1 km; en proyectos 1:250.000
 (celdas de 2,5 km) se usa el mismo valor, lo que tiende a sobrevalorar C4 a esa escala.</p>
 
 <h3>2.6 C5 · Conflictos</h3>
 <span class="f">C5 = mín(1; n_conflictos / 10)</span>
 <p>Contradicciones documentadas que tendrá que resolver la compilación: edades incompatibles para una misma unidad, cartas vecinas cuyos
 contactos o unidades no empalman en el límite, nomenclatura estratigráfica discrepante. Las registra el equipo en la ficha del
-proyecto; C5 = 0 no implica ausencia de conflictos.</p>
+proyecto; C5 = 0 no implica ausencia de conflictos. Como solo cuentan los conflictos registrados, un área más revisada puede quedar penalizada frente a una menos revisada.</p>
 
 <h2>3. Robustez del ranking</h2>
 <p>Los pesos son una decisión del equipo y tienen incertidumbre. La plataforma sortea 1.000 veces los pesos (cada uno ±30 %,
 distribución uniforme) y registra el puesto de cada proyecto. El «rango 90 %» es el intervalo de puestos en el que cae el proyecto
-el 90 % de las veces. Si el intervalo de un proyecto se cruza con el del vecino, se marca <b>empate</b>: su orden depende de los
-pesos elegidos y no del material; al pasar el cursor sobre «empate» se ve en qué porcentaje de los sorteos se invierte el orden de
+el 90 % de las veces. Si el intervalo de un proyecto se cruza con el del vecino, se marca <b>empate</b>: con el material disponible, la diferencia entre ambos es
+menor que el efecto de cambiar los pesos; al pasar el cursor sobre «empate» se ve en qué porcentaje de los sorteos se invierte el orden de
 cada par. Un puesto «estable» lo es <b>solo frente a esta variación de los pesos</b>. El sorteo no varía la ubicación de las
 referencias, la cobertura de las cartas (huellas rectangulares, cobertura supuesta de las cartas citadas), los factores de calidad
 (año, escala, tipo, método), las constantes de saturación ni las fuentes que faltan; esa incertidumbre no está incluida en el
@@ -161,8 +161,9 @@ antecedente con «trae edades».</li>
 costero o fronterizo sobreestima la cobertura.</li>
 <li><b>Territorio extranjero.</b> Las áreas de los proyectos aún no se recortan al territorio nacional: en hojas fronterizas
 (Ollagüe, La Pacana, Sierra de Moreno) las celdas en Bolivia o Argentina cuentan como celdas sin dato, lo que subestima C4 y C3.</li>
-<li><b>Pendientes de criterio geológico:</b> ponderar las dataciones por tipo de edad (Re-Os y ⁴⁰Ar/³⁹Ar de alteración como
-mineralización; trazas de fisión como enfriamiento; edades modelo Sm-Nd fuera), y permitir marcar un tipo de dato como «no aplica»
+<li><b>Pendientes de criterio geológico:</b> ponderar las dataciones por tipo de edad (las edades Re-Os en molibdenita y ⁴⁰Ar/³⁹Ar en minerales de alteración fechan la mineralización o la alteración hidrotermal, no la unidad;
+las trazas de fisión fechan el enfriamiento, no la cristalización; las edades U-Pb en circones detríticos dan solo una edad máxima de depósito;
+las edades modelo Sm-Nd (T<sub>DM</sub>) no fechan un evento de la unidad y deberían excluirse), y permitir marcar un tipo de dato como «no aplica»
 (p. ej., fósiles en dominios volcánicos cenozoicos) para no castigar un área por su geología.</li>
 <li><b>Referencias.</b> El extractor no lee PDF escaneados sin texto (GB-82, CGCH-11, CGCH-21-22) ni separa todas las entradas en
 listas con formato irregular. La cobertura supuesta de 30 % para cartas citadas sin huella es un supuesto: se puede corregir
