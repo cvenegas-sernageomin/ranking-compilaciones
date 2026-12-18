@@ -2,7 +2,7 @@ import { idc, montecarlo, pesosValidos, toponimosEn, PESOS_DEFECTO, PARAM, calid
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v15';
+const APP_VER = 'v16';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);
