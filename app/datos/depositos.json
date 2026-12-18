@@ -1,0 +1,150 @@
+{
+ "fuente": "Mapa Geológico de Chile 1:1.000.000 (SERNAGEOMIN, 2003), teselas de GeoLente",
+ "criterio": "depósito = unidades sedimentarias cenozoicas de relleno poco o no deformadas: Q aluvial, fluvial y de remoción en masa + gravas neógenas aluviales (M1c, MP1c, PPl1c) + salares, eólicos, litorales, glaciares, lacustres neógenos y marinos litorales aterrazados; volcánicos cuaternarios = roca; fracción sobre la superficie continental chilena del proyecto",
+ "proyectos": {
+  "sierra-moreno": {
+   "fraccion": 0.814,
+   "q_aluvial_fluvial": 0.071,
+   "gravas_neogenas": 0.649,
+   "otros_depositos": 0.094,
+   "km2_mapeado": 8590,
+   "km2_proyecto": 8590,
+   "unidades": {
+    "MP1c": 0.495,
+    "M1c": 0.145,
+    "Qa": 0.071,
+    "J1m": 0.035,
+    "MP1l": 0.034,
+    "MQs": 0.018,
+    "PPl1c": 0.009,
+    "Qe": 0.007
+   }
+  },
+  "la-pacana": {
+   "fraccion": 0.167,
+   "q_aluvial_fluvial": 0.104,
+   "gravas_neogenas": 0.011,
+   "otros_depositos": 0.052,
+   "km2_mapeado": 11579,
+   "km2_proyecto": 15576,
+   "unidades": {
+    "Qa": 0.104,
+    "MQs": 0.034,
+    "Qe": 0.008,
+    "OS1m": 0.006,
+    "M1c": 0.006,
+    "MP1c": 0.005,
+    "Q1g": 0.004,
+    "PPl1c": 0.001
+   }
+  },
+  "pisagua": {
+   "fraccion": 0.659,
+   "q_aluvial_fluvial": 0.061,
+   "gravas_neogenas": 0.515,
+   "otros_depositos": 0.083,
+   "km2_mapeado": 3859,
+   "km2_proyecto": 5801,
+   "unidades": {
+    "M1c": 0.51,
+    "MQs": 0.062,
+    "Qa": 0.061,
+    "Js1m": 0.017,
+    "MP1c": 0.004,
+    "PPl1r": 0.004
+   }
+  },
+  "caleta-lautaro-quillagua": {
+   "fraccion": 0.5,
+   "q_aluvial_fluvial": 0.018,
+   "gravas_neogenas": 0.404,
+   "otros_depositos": 0.079,
+   "km2_mapeado": 3661,
+   "km2_proyecto": 5727,
+   "unidades": {
+    "MP1c": 0.404,
+    "MP1l": 0.057,
+    "Qa": 0.018,
+    "MQs": 0.014,
+    "Qe": 0.008
+   }
+  },
+  "michilla": {
+   "fraccion": 0.337,
+   "q_aluvial_fluvial": 0.082,
+   "gravas_neogenas": 0.222,
+   "otros_depositos": 0.032,
+   "km2_mapeado": 1645,
+   "km2_proyecto": 2844,
+   "unidades": {
+    "MP1c": 0.222,
+    "Qa": 0.082,
+    "Pl1m": 0.032
+   }
+  },
+  "negro-de-aras-cerro-salin": {
+   "fraccion": 0.136,
+   "q_aluvial_fluvial": 0.1,
+   "gravas_neogenas": 0.02,
+   "otros_depositos": 0.016,
+   "km2_mapeado": 3470,
+   "km2_proyecto": 5624,
+   "unidades": {
+    "Qa": 0.1,
+    "MP1c": 0.02,
+    "MQs": 0.014,
+    "Q1g": 0.003
+   }
+  },
+  "copaquire-ujina-ex-collahuasi-1": {
+   "fraccion": 0.264,
+   "q_aluvial_fluvial": 0.009,
+   "gravas_neogenas": 0.203,
+   "otros_depositos": 0.052,
+   "km2_mapeado": 2646,
+   "km2_proyecto": 2882,
+   "unidades": {
+    "MP1c": 0.132,
+    "PPl1c": 0.065,
+    "MQs": 0.035,
+    "J1m": 0.011,
+    "Qa": 0.009,
+    "M1c": 0.005,
+    "Q1g": 0.004,
+    "PPl1r": 0.003
+   }
+  },
+  "moctezuma-llano-de-quimal": {
+   "fraccion": 0.763,
+   "q_aluvial_fluvial": 0.399,
+   "gravas_neogenas": 0.333,
+   "otros_depositos": 0.031,
+   "km2_mapeado": 2843,
+   "km2_proyecto": 2844,
+   "unidades": {
+    "Qa": 0.398,
+    "MP1c": 0.301,
+    "M1c": 0.032,
+    "PPl1l": 0.013,
+    "MP1l": 0.008,
+    "Js1m": 0.007,
+    "J1m": 0.003,
+    "Qf": 0.001
+   }
+  },
+  "ollague": {
+   "fraccion": 0.323,
+   "q_aluvial_fluvial": 0.0,
+   "gravas_neogenas": 0.163,
+   "otros_depositos": 0.16,
+   "km2_mapeado": 1537,
+   "km2_proyecto": 2873,
+   "unidades": {
+    "PPl1c": 0.161,
+    "MQs": 0.154,
+    "Q1g": 0.006,
+    "MP1c": 0.001
+   }
+  }
+ }
+}

@@ -29,7 +29,7 @@ a { color: var(--marca); }
 <main>
 <p class="suave"><a href="./">← Volver al ranking</a></p>
 <h1>Índice de Disponibilidad para Compilación (IDC)</h1>
-<p class="suave">Metodología v1.2 · 17 de diciembre de 2026 (v1.1: 3 de diciembre; v1: 27 de noviembre) · Ranking de proyectos de mapas compilatorios</p>
+<p class="suave">Metodología v1.3 · 18 de diciembre de 2026 (v1.2: 17 de diciembre; v1.1: 3 de diciembre; v1: 27 de noviembre) · Ranking de proyectos de mapas compilatorios</p>
 
 <h2>1. Problema</h2>
 <p>El IDC ordena los proyectos de mapas compilatorios según el material disponible para compilarlos; es un insumo para priorizar, no la priorización misma, que considera además la importancia y la urgencia de cada área (§5). Contar trabajos previos no basta:
@@ -38,7 +38,7 @@ oficiales modernas cuyo contenido se puede extender hacia ella. El IDC separa es
 entrega un orden e indica cuánto depende de los pesos elegidos.</p>
 
 <h2>2. Componentes</h2>
-<p><b>Carta</b>: publicación oficial de SERNAGEOMIN. <b>Hoja</b>: unidad de la grilla del Plan Nacional de Geología. <b>Proyecto</b>: una o más hojas a compilar. Para cada proyecto (polígono <i>A</i>, escala objetivo <i>E</i>) se calculan cinco componentes entre 0 y 1.</p>
+<p><b>Carta</b>: publicación oficial de SERNAGEOMIN. <b>Hoja</b>: unidad de la grilla del Plan Nacional de Geología. <b>Proyecto</b>: una o más hojas a compilar. Para cada proyecto (polígono <i>A</i>, escala objetivo <i>E</i>) se calculan seis componentes entre 0 y 1.</p>
 <table>
 <tr><th>Componente</th><th>Pregunta</th><th>Fuente precargada</th></tr>
 <tr><td><b>C1</b> Cobertura oficial interna</td><td>¿Qué parte del área ya tiene carta oficial, y de qué calidad?</td><td>Huellas de las cartas oficiales que tocan los proyectos o su entorno: <span data-cifra="cartas">83</span> en el inventario (manifest de cartas georreferenciadas + GDB del portal + láminas sin GDB)</td></tr>
@@ -46,9 +46,10 @@ entrega un orden e indica cuánto depende de los pesos elegidos.</p>
 <tr><td><b>C3</b> Antecedentes previos</td><td>¿Qué trabajos publicados o inéditos tratan el área?</td><td>Referencias de las cartas vecinas, Andean Geology, aportes del equipo</td></tr>
 <tr><td><b>C4</b> Datos puntuales</td><td>¿Hay dataciones, datos estructurales (actitudes de estratificación, foliación y fallas), localidades fosilíferas y yacimientos repartidos por el área?</td><td>Puntos de las GDB publicadas (visor GeoChile)</td></tr>
 <tr><td><b>C5</b> Conflictos</td><td>¿Hay contradicciones conocidas en el material?</td><td>Registro del equipo</td></tr>
+<tr><td><b>C6</b> Facilidad de cartografía</td><td>¿Qué fracción del área corresponde a depósitos y qué fracción a roca?</td><td>Mapa Geológico de Chile 1:1.000.000 (valor inicial); el jefe de proyecto puede reemplazarlo por el que mida en los mapas existentes de su área</td></tr>
 </table>
-<span class="f">IDC = (w1·C1 + w2·C2 + w3·C3 + w4·C4) / (w1+w2+w3+w4) × (1 − w5·C5)</span>
-<p>Pesos por defecto (definidos por criterio, no calibrados): w1 = 0,30; w2 = 0,15; w3 = 0,25; w4 = 0,30; w5 = 0,5. El equipo puede cambiarlos en «Pesos» (deslizadores o
+<span class="f">IDC = (w1·C1 + w2·C2 + w3·C3 + w4·C4 + w6·C6) / (w1+w2+w3+w4+w6) × (1 − w5·C5)</span>
+<p>Pesos por defecto (definidos por criterio, no calibrados): w1 = 0,30; w2 = 0,15; w3 = 0,25; w4 = 0,30; w5 = 0,5; w6 = 0,15. Si un proyecto no tiene valor de C6 (p. ej., un área cargada después), C6 no entra y se promedian C1–C4. Los perfiles y rankings congelados antes de la v1.3 no tenían C6: se leen con w6 = 0 y conservan su IDC. El equipo puede cambiarlos en «Pesos» (deslizadores o
 comparación por pares según el Proceso Analítico Jerárquico, AHP) y guardarlos como perfil con nombre.</p>
 
 <h3>2.1 Calidad de una carta oficial</h3>
@@ -128,6 +129,32 @@ dato como una carta publicada típica obtiene 0,63 en ese tipo. La calibración 
 contactos o unidades no empalman en el límite, nomenclatura estratigráfica discrepante. Las registra el equipo en la ficha del
 proyecto; C5 = 0 no implica ausencia de conflictos. Como solo cuentan los conflictos registrados, un área más revisada puede quedar penalizada frente a una menos revisada.</p>
 
+<h3>2.7 C6 · Facilidad de cartografía (depósitos frente a roca)</h3>
+<span class="f">C6 = superficie de depósitos / superficie continental chilena del proyecto</span>
+<p>Se supone que un área dominada por depósitos se cartografía y se describe más rápido que una de roca: los depósitos suelen
+reconocerse por su morfología y su textura en las imágenes, no tienen deformación interna que resolver y su edad relativa se acota
+en parte por criterios morfoestratigráficos, con menos dataciones. Es un juicio del equipo, no una medición de horas humanas. C6 no
+mide material disponible, sino el esfuerzo que demandará la compilación; por eso es un componente aparte, con su propio peso, que
+el equipo puede bajar a 0.</p>
+<p><b>Qué cuenta como depósito</b> (criterio declarado y discutible). «Depósito» se usa en sentido operativo: unidades sedimentarias
+cenozoicas de relleno, no deformadas o poco deformadas, consolidadas o no. Incluye los depósitos cuaternarios aluviales, fluviales
+y de remoción en masa (Q1, Qa, Qc, Qf, PPl1r); las gravas neógenas de abanicos aluviales, pedimento y piedemonte (M1c, MP1c,
+PPl1c, tipo Gravas de Atacama); los salares (MQs), los depósitos eólicos (Qe), litorales (Qm) y glaciares (Q1g); las secuencias
+lacustres neógenas a pleistocenas (MP1l, PPl1l: formaciones El Loa, Quillagua, Vilama y Chiuchiu, entre otras), y las secuencias
+marinas litorales aterrazadas (MP1m, PPl1m, Pl1m). Las gravas neógenas son unidades más complejas que los depósitos aluviales
+actuales (en parte consolidadas, con estratigrafía interna y, en M1c, ignimbritas intercaladas), pero se cartografían con relativa
+facilidad por su textura, su morfología de abanico y la disposición de sus capas (inclinaciones primarias de depositación), y sus
+edades se correlacionan a grandes rasgos (criterio del equipo). Si el equipo decide no incluirlas, cambia sobre todo C6 de Sierra de
+Moreno (0,65 del área), Pisagua (0,52), Caleta Lautaro-Quillagua (0,40), Moctezuma-Llano de Quimal (0,33) y Michilla (0,22).
+Las unidades volcánicas cuaternarias (centros volcánicos Q3i, ignimbritas Q3t y depósitos de avalancha volcánica Q3av) se cuentan
+con la roca, porque su cartografía exige separar productos y eventos volcánicos; los depósitos antrópicos (Qan) no se cuentan.</p>
+<p><b>Valor inicial.</b> Se mide sobre el Mapa Geológico de Chile 1:1.000.000 (SERNAGEOMIN, 2003, versión digital), solo en la parte
+continental chilena del proyecto: se excluyen el mar y los países vecinos (<code>tools/depositos_1m.py</code>; un muestreo
+independiente de 3.000 puntos por proyecto coincide con el cálculo por áreas en ±0,02). A esa escala se pierden los rellenos de
+quebrada y los abanicos pequeños, que subestiman los depósitos cuaternarios, pero también los afloramientos menores de roca dentro de
+las pampas y los llanos de gravas, que los sobrestiman; el sesgo neto de cada proyecto no se conoce. Por eso el jefe de proyecto puede
+reemplazar el valor por el que mida en los mapas existentes de su área (ficha del proyecto, «Depósitos (% del área)», con su fuente);
+el ranking muestra ✎ cuando el valor es del equipo.</p>
 <h2>3. Robustez del ranking</h2>
 <p>Los pesos son una decisión del equipo y tienen incertidumbre. La plataforma sortea 1.000 veces los pesos (cada uno ±30 %,
 distribución uniforme) y registra el puesto de cada proyecto. El «rango 90 %» es el intervalo de puestos en el que cae el proyecto
@@ -171,7 +198,7 @@ agregando la carta como antecedente con su cobertura real y descartando la cita.
 <li><b>Topónimos.</b> La ubicación por título no ve los trabajos cuyo título no nombra un lugar del área («Geología de la
 Precordillera…»): el equipo los agrega a mano.</li>
 <li><b>Pesos y constantes</b> (factores de año, de escala, de tipo) son juicios explícitos y editables en <code>idc.js</code>; la
-única constante calibrada con datos es f0 de C4.</li>
+única constante calibrada con datos es f0 de C4. Qué unidades cuentan como depósito en C6 es también un juicio explícito y editable (<code>tools/depositos_1m.py</code>).</li>
 <li>El índice mide <b>disponibilidad de material</b>, no la importancia del área ni su urgencia (peligros, minería,
 ordenamiento). Esa decisión es del equipo y puede combinarse aparte.</li>
 </ul>

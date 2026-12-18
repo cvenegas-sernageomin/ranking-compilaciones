@@ -28,6 +28,9 @@ export const PARAM = {
   bonoGeofisica: 0.05,
   // C5: penalización por conflictos (n conflictos → min(1, n/10))
   conflictosSaturan: 10,
+  // C6: fracción del área chilena mapeada que es depósito (aluvial, fluvial, gravas neógenas aluviales, salares…).
+  // Valor inicial: Mapa Geológico de Chile 1:1.000.000 (tools/depositos_1m.py); el jefe de proyecto lo reemplaza
+  // por el que mida en los mapas existentes (ajuste «depositos» = {fraccion, fuente}).
 };
 
 /** Rúbrica de un antecedente agregado a mano → calidad 0..1 (la cobertura del área va aparte).
@@ -39,7 +42,9 @@ export function calidadRubrica(r, E, P = PARAM) {
   return Math.min(1, (base * mapa + extra) * factorEdad(Number(r.anio), P));
 }
 
-export const PESOS_DEFECTO ={ c1: 0.30, c2: 0.15, c3: 0.25, c4: 0.30, c5: 0.5 };
+export const PESOS_DEFECTO = { c1: 0.30, c2: 0.15, c3: 0.25, c4: 0.30, c5: 0.5, c6: 0.15 };
+/** Pesos guardados antes de C6 (perfiles, rankings congelados) no lo traen: valen 0 y reproducen su IDC. */
+export const completarPesos = (w) => (w && typeof w === 'object' ? { ...w, c6: w.c6 ?? 0 } : w);
 
 const factorEdad = (anio, P) => {
   if (!anio) return P.edad[P.edad.length - 1][1];
@@ -194,19 +199,33 @@ export function c5Conflictos(nConflictos = 0, P = PARAM) {
   return { valor: Math.min(1, nConflictos / P.conflictosSaturan), n: nConflictos };
 }
 
-/** Los pesos sirven si C1–C4 son números ≥ 0 con suma positiva y C5 está en [0, 1]. */
+/** C6 · Facilidad de cartografía: fracción de depósitos (0..1). null = sin dato (no entra en el promedio). */
+export function c6Depositos(pid, inv, extra = {}) {
+  const m = extra.depositos;
+  if (m && Number.isFinite(Number(m.fraccion))) {
+    return { valor: Math.min(1, Math.max(0, Number(m.fraccion))), origen: 'equipo', fuente: m.fuente || '' };
+  }
+  const d = inv.depositos?.proyectos?.[pid];
+  if (d && d.fraccion != null) return { valor: d.fraccion, origen: '1M', fuente: inv.depositos.fuente, detalle: d };
+  return { valor: null, origen: 'sin dato', fuente: '' };
+}
+
+/** Los pesos sirven si C1–C4 son números ≥ 0 con suma positiva, C5 está en [0, 1] y C6 (si viene) es ≥ 0. */
 export function pesosValidos(w) {
   if (!w) return false;
   const k = ['c1', 'c2', 'c3', 'c4'];
   if (!k.every(c => Number.isFinite(w[c]) && w[c] >= 0)) return false;
   if (!Number.isFinite(w.c5) || w.c5 < 0 || w.c5 > 1) return false;
+  if (w.c6 != null && (!Number.isFinite(w.c6) || w.c6 < 0)) return false;
   return k.reduce((s, c) => s + w[c], 0) > 0;
 }
 
 export function idc(comp, w = PESOS_DEFECTO) {
   if (!pesosValidos(w)) throw new RangeError('Pesos inválidos: C1–C4 deben sumar más que cero');
-  const s = w.c1 + w.c2 + w.c3 + w.c4;
-  const base = (w.c1 * comp.c1.valor + w.c2 * comp.c2.valor + w.c3 * comp.c3.valor + w.c4 * comp.c4.valor) / s;
+  // C6 entra en el promedio solo si el proyecto tiene el dato; sin él, se promedia C1–C4 como antes.
+  const w6 = comp.c6?.valor != null ? (w.c6 ?? 0) : 0;
+  const s = w.c1 + w.c2 + w.c3 + w.c4 + w6;
+  const base = (w.c1 * comp.c1.valor + w.c2 * comp.c2.valor + w.c3 * comp.c3.valor + w.c4 * comp.c4.valor + w6 * (comp.c6?.valor ?? 0)) / s;
   return base * (1 - w.c5 * comp.c5.valor);
 }
 
@@ -266,6 +285,7 @@ export function evaluarProyecto(turf, feat, inv, extra = {}, P = PARAM) {
     c3: c3Antecedentes(pp, otras, P),
     c4: c4Duros(turf, pp, inv.duros, extra.geofisica ?? tieneGeofisica(feat), P),
     c5: c5Conflictos(extra.conflictos || 0, P),
+    c6: c6Depositos(pid, inv, extra),
   };
   return { id: pid, nombre: feat.properties.nombre, escala: pp.E, areaKm2: pp.areaM2 / 1e6, anilloKm: pp.anchoKm, comp };
 }

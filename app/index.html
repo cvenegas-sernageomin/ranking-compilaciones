@@ -14,17 +14,17 @@
 :root {
   --fondo: #f6f5f1; --tarjeta: #ffffff; --texto: #1f2a30; --suave: #5d6b72; --borde: #dcd9d0;
   --marca: #1d4e5f; --marca2: #c0702a; --ok: #2f7d4a; --malo: #a3392f;
-  --c1: #1d4e5f; --c2: #5b8c6a; --c3: #c0702a; --c4: #7b5aa6; --barra: #e9e6de;
+  --c1: #1d4e5f; --c2: #5b8c6a; --c3: #c0702a; --c4: #7b5aa6; --c6: #8a7a3c; --barra: #e9e6de;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --fondo: #141a1d; --tarjeta: #1d2529; --texto: #e6e9ea; --suave: #9aa8ae; --borde: #33403f;
-    --marca: #6fb3c8; --marca2: #e0995a; --c1: #6fb3c8; --c2: #8fc39c; --c3: #e0995a; --c4: #b89ae0; --barra: #2b3539;
+    --marca: #6fb3c8; --marca2: #e0995a; --c1: #6fb3c8; --c2: #8fc39c; --c3: #e0995a; --c4: #b89ae0; --c6: #d6c27a; --barra: #2b3539;
   }
 }
 :root[data-theme="dark"] {
   --fondo: #141a1d; --tarjeta: #1d2529; --texto: #e6e9ea; --suave: #9aa8ae; --borde: #33403f;
-  --marca: #6fb3c8; --marca2: #e0995a; --c1: #6fb3c8; --c2: #8fc39c; --c3: #e0995a; --c4: #b89ae0; --barra: #2b3539;
+  --marca: #6fb3c8; --marca2: #e0995a; --c1: #6fb3c8; --c2: #8fc39c; --c3: #e0995a; --c4: #b89ae0; --c6: #d6c27a; --barra: #2b3539;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -124,7 +124,7 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
     <div class="tarjeta">
       <div class="fila-flex" style="align-items:center">
         <div style="flex:2 1 260px"><h2 style="margin:0">Proyectos ordenados por el Índice de Disponibilidad para Compilación</h2>
-          <span class="suave">IDC = promedio ponderado de C1–C4, descontado por C5. Rango 90 %: estabilidad del puesto ante variación de los pesos (1.000 sorteos, ±30 %); no incluye la incertidumbre de las fuentes.</span></div>
+          <span class="suave">IDC = promedio ponderado de C1–C4 y C6 (depósitos), descontado por C5. Rango 90 %: estabilidad del puesto ante variación de los pesos (1.000 sorteos, ±30 %); no incluye la incertidumbre de las fuentes.</span></div>
         <div style="flex:0 1 220px"><label for="sel-perfil">Perfil de pesos</label><select id="sel-perfil"></select></div>
       </div>
     </div>
@@ -135,6 +135,7 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
           <th title="Entorno extrapolable"><span class="leyenda-c" style="background:var(--c2)"></span>C2</th>
           <th title="Antecedentes previos"><span class="leyenda-c" style="background:var(--c3)"></span>C3</th>
           <th title="Datos puntuales"><span class="leyenda-c" style="background:var(--c4)"></span>C4</th>
+          <th title="Facilidad de cartografía: fracción del área que es depósito (aluvial, fluvial, gravas neógenas, salares…)"><span class="leyenda-c" style="background:var(--c6)"></span>C6</th>
           <th class="num" title="Conflictos (penaliza)">C5</th><th class="num">IDC</th><th title="Puestos en el 90 % de 1.000 sorteos de pesos (±30 %). Solo varía los pesos: no la ubicación de referencias, coberturas ni parámetros.">Rango 90 % (pesos)</th></tr></thead>
         <tbody></tbody>
       </table>
@@ -153,7 +154,7 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
       <b>C1</b> cartas oficiales que cubren el área (escala, año, GDB) · <b>C2</b> cartas y datos del anillo que rodea el área, × extrapolabilidad ·
       <b>C3</b> antecedentes ubicados en el área, ponderados por tipo, año y confianza, con rendimiento decreciente ·
       <b>C4</b> fracción de celdas (1 cm a la escala del proyecto) con edades, estructuras, fósiles o yacimientos, calibrada con 84 cartas publicadas ·
-      <b>C5</b> conflictos conocidos. Ver «Equipo y datos» → Metodología.
+      <b>C5</b> conflictos conocidos · <b>C6</b> fracción del área que es depósito (aluvial, fluvial, gravas neógenas, salares…): Mapa Geológico de Chile 1:1.000.000 o lo que mida el equipo (✎). Ver «Equipo y datos» → Metodología.
     </div>
   </section>
 

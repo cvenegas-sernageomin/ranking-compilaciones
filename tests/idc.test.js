@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as turf from '@turf/turf';
-import { evaluarProyecto, c3Antecedentes, prepararProyecto, idc, montecarlo, pesosValidos, toponimosEn, cifrasInventario, PESOS_DEFECTO } from '../app/idc.js';
+import { evaluarProyecto, c3Antecedentes, prepararProyecto, idc, montecarlo, pesosValidos, toponimosEn, cifrasInventario, PESOS_DEFECTO, completarPesos } from '../app/idc.js';
 
 const hoja = (w, s, id = 'p', escala = 100000) =>
   ({ ...turf.bboxPolygon([w, s, w + 0.5, s + 0.5]), properties: { id, nombre: id, escala, hojas: [] } });
@@ -124,4 +124,36 @@ test('las cifras escritas en metodologia.html coinciden con el inventario public
   }
   // y no quedan las cifras viejas fijas
   assert.ok(!/193 cartas|102 referencias|2\.757/.test(html));
+});
+
+// ------------------------------------------------------------------ C6 · depósitos
+const conDatos = { cartas: [{ id: 'x', bbox: [-69.1, -22.1, -68.4, -21.4], escala: 250000, anio: 1985, fuente: 'gdb' }], referencias: [], andean: [], duros: {} };
+const dep = (f) => ({ fuente: 'prueba', proyectos: { p: { fraccion: f } } });
+
+test('C6: con el mismo material, el proyecto con más depósito queda más alto; con peso 0 empatan', () => {
+  const a = evaluarProyecto(turf, hoja(-69, -22), { ...conDatos, depositos: dep(0.8) });
+  const b = evaluarProyecto(turf, hoja(-69, -22), { ...conDatos, depositos: dep(0.1) });
+  assert.ok(idc(a.comp) > idc(b.comp), `${idc(a.comp)} vs ${idc(b.comp)}`);
+  const w0 = { ...PESOS_DEFECTO, c6: 0 };
+  assert.equal(idc(a.comp, w0), idc(b.comp, w0));
+});
+
+test('C6: sin dato no entra en el promedio (mismo IDC que la fórmula de C1–C4, calculada aparte)', () => {
+  const r = evaluarProyecto(turf, hoja(-69, -22), conDatos);
+  assert.equal(r.comp.c6.valor, null);
+  const { c1, c2, c3, c4 } = PESOS_DEFECTO, k = r.comp;
+  const esperado = (c1 * k.c1.valor + c2 * k.c2.valor + c3 * k.c3.valor + c4 * k.c4.valor) / (c1 + c2 + c3 + c4);
+  assert.ok(Math.abs(idc(r.comp) - esperado) < 1e-12);
+  assert.ok(esperado > 0);
+});
+
+test('C6: pesos guardados antes de C6 reproducen su IDC; el valor del equipo reemplaza al del 1:1.000.000', () => {
+  const viejos = { c1: 0.3, c2: 0.15, c3: 0.25, c4: 0.3, c5: 0.5 };
+  const r = evaluarProyecto(turf, hoja(-69, -22), { ...conDatos, depositos: dep(0.9) });
+  const k = r.comp, s = 0.3 + 0.15 + 0.25 + 0.3;
+  const antes = (0.3 * k.c1.valor + 0.15 * k.c2.valor + 0.25 * k.c3.valor + 0.3 * k.c4.valor) / s;
+  assert.ok(Math.abs(idc(k, completarPesos(viejos)) - antes) < 1e-12);
+  const e = evaluarProyecto(turf, hoja(-69, -22), { ...conDatos, depositos: dep(0.9) }, { depositos: { fraccion: 0.2, fuente: 'mapa medido' } });
+  assert.equal(e.comp.c6.valor, 0.2); assert.equal(e.comp.c6.origen, 'equipo');
+  assert.equal(pesosValidos({ ...PESOS_DEFECTO, c6: -0.1 }), false);
 });

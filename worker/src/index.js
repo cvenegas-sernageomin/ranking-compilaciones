@@ -25,7 +25,7 @@ const ORIGENES = [
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
 ];
 const RE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$/;   // ids de Andean Geology llevan mayúsculas (V43n2-a05)
-const CLAVES = new Set(['escala', 'extrapolabilidad', 'conflictos', 'geofisica', 'nota']);
+const CLAVES = new Set(['escala', 'extrapolabilidad', 'conflictos', 'geofisica', 'nota', 'depositos']);
 const MAX_CUERPO = 2 * 1024 * 1024;
 
 export default {
