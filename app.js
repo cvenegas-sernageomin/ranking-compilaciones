@@ -1,15 +1,15 @@
-import { idc, montecarlo, pesosValidos, toponimosEn, PESOS_DEFECTO, PARAM, calidadRubrica } from './idc.js';
+import { idc, montecarlo, pesosValidos, toponimosEn, PESOS_DEFECTO, PARAM, calidadRubrica, completarPesos } from './idc.js';
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v13';
+const APP_VER = 'v14';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);
 const pct = (x) => `${Math.round((x ?? 0) * 100)} %`;
 const escTxt = (e) => e ? `1:${Number(e).toLocaleString('es-CL')}` : '¿escala?';
-const NOMBRE_C = { c1: 'C1 Cobertura oficial interna', c2: 'C2 Entorno extrapolable', c3: 'C3 Antecedentes previos', c4: 'C4 Datos puntuales', c5: 'C5 Conflictos (penaliza)' };
-const COLOR_C = { c1: 'var(--c1)', c2: 'var(--c2)', c3: 'var(--c3)', c4: 'var(--c4)' };
+const NOMBRE_C = { c1: 'C1 Cobertura oficial interna', c2: 'C2 Entorno extrapolable', c3: 'C3 Antecedentes previos', c4: 'C4 Datos puntuales', c5: 'C5 Conflictos (penaliza)', c6: 'C6 Facilidad (depósitos)' };
+const COLOR_C = { c1: 'var(--c1)', c2: 'var(--c2)', c3: 'var(--c3)', c4: 'var(--c4)', c6: 'var(--c6)' };
 const TIPO_TXT = { carta_oficial: 'carta oficial', articulo: 'artículo', tesis: 'tesis', informe: 'informe', congreso: 'congreso', dato_puntual: 'dato puntual', datos_sig: 'datos SIG', planilla: 'planilla', otro: 'otro', manual: 'manual' };
 
 let inv = null, base = [], evals = {}, pesos = { ...PESOS_DEFECTO }, seleccion = null;
@@ -18,8 +18,9 @@ const calc = new Worker(`calc.js?v=${APP_VER}`);   // con versión: si no, el na
 
 // ------------------------------------------------------------------ carga
 async function iniciar() {
-  const [i, p] = await Promise.all([fetch('datos/inventario.json').then(r => r.json()), fetch('datos/proyectos.geojson').then(r => r.json())]);
-  inv = i; base = p.features;
+  const [i, p, d] = await Promise.all([fetch('datos/inventario.json').then(r => r.json()), fetch('datos/proyectos.geojson').then(r => r.json()),
+    fetch('datos/depositos.json').then(r => r.json()).catch(() => null)]);   // C6: fracción de depósitos del 1:1M
+  inv = { ...i, depositos: d }; base = p.features;
   calc.postMessage({ tipo: 'inventario', inv });
   const c = A.conf(); $('#cfg-autor').value = c.autor; $('#cfg-equipo').value = c.equipo;
   infoInventario();
@@ -112,6 +113,7 @@ function pintarRanking() {
       <td><b>${esc(f.nombre)}</b><div class="suave">${Math.round(f.areaKm2).toLocaleString('es-CL')} km²</div></td>
       <td class="ocultar-movil">${escTxt(f.escala)}</td>
       ${['c1', 'c2', 'c3', 'c4'].map(c => `<td>${barra(f.comp[c].valor, COLOR_C[c])}<span class="suave">${f2(f.comp[c].valor)}</span></td>`).join('')}
+      <td>${f.comp.c6?.valor != null ? `${barra(f.comp.c6.valor, COLOR_C.c6)}<span class="suave">${f2(f.comp.c6.valor)}${f.comp.c6.origen === 'equipo' ? ' ✎' : ''}</span>` : '<span class="suave">—</span>'}</td>
       <td class="num">${f.comp.c5.n || '—'}</td>
       <td class="num idc">${f2(f.v)}</td>
       <td class="rango">${f.mc.p05 === f.mc.p95 ? `${f.mc.p05}.º estable` : `${f.mc.p05}.º–${f.mc.p95}.º`}${f.empate.length ? `<span class="empate" title="${esc(textoEmpate(f))}">empate</span>` : ''}</td>
@@ -131,11 +133,11 @@ function pintarRanking() {
 
 // Fila compacta (la que se congela y la que va al CSV): sin el detalle de cada componente.
 const compacta = (f) => ({ id: f.id, nombre: f.nombre, escala: f.escala, areaKm2: Math.round(f.areaKm2), puesto: f.puesto, v: +f.v.toFixed(4),
-  p05: f.mc.p05, p95: f.mc.p95, comp: { c1: +f.comp.c1.valor.toFixed(4), c2: +f.comp.c2.valor.toFixed(4), c3: +f.comp.c3.valor.toFixed(4), c4: +f.comp.c4.valor.toFixed(4), c5: f.comp.c5.n || 0 } });
+  p05: f.mc.p05, p95: f.mc.p95, comp: { c1: +f.comp.c1.valor.toFixed(4), c2: +f.comp.c2.valor.toFixed(4), c3: +f.comp.c3.valor.toFixed(4), c4: +f.comp.c4.valor.toFixed(4), c5: f.comp.c5.n || 0, c6: f.comp.c6?.valor != null ? +f.comp.c6.valor.toFixed(4) : null } });
 function descargarCSV(filas, ps, nombre) {
-  const cab = ['puesto', 'proyecto', 'escala', 'area_km2', 'C1', 'C2', 'C3', 'C4', 'conflictos', 'IDC', 'puesto_p05', 'puesto_p95', 'pesos'];
+  const cab = ['puesto', 'proyecto', 'escala', 'area_km2', 'C1', 'C2', 'C3', 'C4', 'C6_depositos', 'conflictos', 'IDC', 'puesto_p05', 'puesto_p95', 'pesos'];
   const csv = [cab.join(';'), ...filas.map(f => [f.puesto, f.nombre, f.escala, f.areaKm2,
-    ...['c1', 'c2', 'c3', 'c4'].map(c => f2(f.comp[c])), f.comp.c5, f2(f.v), f.p05, f.p95,
+    ...['c1', 'c2', 'c3', 'c4'].map(c => f2(f.comp[c])), f.comp.c6 != null ? f2(f.comp.c6) : '', f.comp.c5, f2(f.v), f.p05, f.p95,
     Object.entries(ps).map(([k, v]) => `${k}=${v.toFixed(2)}`).join(' ')].map(x => `"${String(x).replace(/"/g, '""')}"`).join(';'))].join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
@@ -257,12 +259,14 @@ function pintarFicha() {
       <div><label for="aj-escala">Escala objetivo</label><select id="aj-escala">${[50000, 100000, 250000].map(v => `<option value="${v}" ${v === e.escala ? 'selected' : ''}>${escTxt(v)}</option>`).join('')}</select></div>
       <div><label for="aj-extrap">Extrapolabilidad del entorno</label><select id="aj-extrap">${['alta', 'media', 'baja'].map(v => `<option ${v === (ex.extrapolabilidad || 'media') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div><label for="aj-confl">Conflictos conocidos (n.º)</label><input id="aj-confl" type="number" min="0" max="50" value="${ex.conflictos || 0}"></div>
+      <div><label for="aj-dep">Depósitos (% del área)</label><input id="aj-dep" type="number" min="0" max="100" step="1" placeholder="${c.c6.detalle ? Math.round(c.c6.detalle.fraccion * 100) + ' (1M)' : ''}" value="${ex.depositos?.fraccion != null ? Math.round(ex.depositos.fraccion * 100) : ''}"></div>
+      <div><label for="aj-dep-fuente">Fuente del % de depósitos</label><input id="aj-dep-fuente" type="text" maxlength="200" placeholder="Mapa medido (vacío = 1:1.000.000)" value="${esc(ex.depositos?.fuente || '')}"></div>
       <div><label><input type="checkbox" id="aj-geof" ${(ex.geofisica ?? c.c4.geofisica > 0) ? 'checked' : ''}> Geofísica disponible en toda el área</label></div>
     </div>
     <label for="aj-nota">Nota del equipo</label><textarea id="aj-nota" rows="2" placeholder="Por qué se ajustó algo, qué falta conseguir…">${esc(ex.nota || '')}</textarea>
   </div>
-  <div class="grid2">${['c1', 'c2', 'c3', 'c4', 'c5'].map(k => `
-    <div class="tarjeta comp" style="--c:${COLOR_C[k] || 'var(--malo)'}"><div class="suave">${NOMBRE_C[k]}</div><div class="v">${f2(c[k].valor)}</div><div class="suave">${resumen(k, c[k], e)}</div></div>`).join('')}
+  <div class="grid2">${['c1', 'c2', 'c3', 'c4', 'c5', 'c6'].map(k => `
+    <div class="tarjeta comp" style="--c:${COLOR_C[k] || 'var(--malo)'}"><div class="suave">${NOMBRE_C[k]}</div><div class="v">${c[k].valor == null ? '—' : f2(c[k].valor)}</div><div class="suave">${resumen(k, c[k], e)}</div></div>`).join('')}
   </div>
   <div class="tarjeta"><h2>C1 · Cartas oficiales dentro del área</h2>${listaCartas(c.c1.detalle, true)}</div>
   <div class="tarjeta"><h2>C2 · Entorno (anillo de ${Math.round(e.anilloKm)} km)</h2>
@@ -282,6 +286,12 @@ function pintarFicha() {
   $('#aj-escala').onchange = (ev) => A.fijarAjuste(seleccion, 'escala', Number(ev.target.value)).then(recalcular).catch(alerta);
   $('#aj-extrap').onchange = (ev) => A.fijarAjuste(seleccion, 'extrapolabilidad', ev.target.value).then(recalcular).catch(alerta);
   $('#aj-confl').onchange = (ev) => A.fijarAjuste(seleccion, 'conflictos', Math.max(0, Number(ev.target.value) || 0)).then(recalcular).catch(alerta);
+  const guardarDep = () => {
+    const v = $('#aj-dep').value.trim();
+    const val = v === '' ? null : { fraccion: Math.min(100, Math.max(0, Number(v) || 0)) / 100, fuente: $('#aj-dep-fuente').value.trim().slice(0, 200) };
+    A.fijarAjuste(seleccion, 'depositos', val).then(recalcular).catch(alerta);
+  };
+  $('#aj-dep').onchange = guardarDep; $('#aj-dep-fuente').onchange = guardarDep;
   $('#aj-geof').onchange = (ev) => A.fijarAjuste(seleccion, 'geofisica', ev.target.checked).then(recalcular).catch(alerta);
   $('#aj-nota').onchange = (ev) => A.fijarAjuste(seleccion, 'nota', ev.target.value.slice(0, 1000)).catch(alerta);
   if ($('#b-agregar-ant')) $('#b-agregar-ant').onclick = () => abrirAntecedente(e.escala);
@@ -302,6 +312,12 @@ function resumen(k, c, e) {
   if (k === 'c2') return `${c.detalle.length} carta(s) en el anillo`;
   if (k === 'c3') return `${c.detalle.length} trabajo(s) distintos`;
   if (k === 'c4') return Object.entries(c.detalle).map(([t, d]) => `${t.slice(0, 5)}. ${d.puntos}`).join(' · ') + (c.geofisica ? ' · +geofísica' : '');
+  if (k === 'c6') {
+    if (c.valor == null) return 'sin dato: no entra en el IDC';
+    if (c.origen === 'equipo') return `medido por el equipo${c.fuente ? `: ${esc(c.fuente)}` : ''}`;
+    const d = c.detalle;
+    return `1:1.000.000 · Q aluvial y fluvial ${pct(d.q_aluvial_fluvial)} · gravas neógenas ${pct(d.gravas_neogenas)} · otros ${pct(d.otros_depositos)}`;
+  }
   return c.n ? `${c.n} conflicto(s) conocidos` : 'sin conflictos registrados';
 }
 function listaCartas(det, interna) {
@@ -376,14 +392,14 @@ function textoEmpate(f) {
 // ------------------------------------------------------------------ pesos
 // Pesos que vienen de afuera (perfil guardado, ranking congelado): si no sirven, se usan los por defecto y se avisa.
 function usarPesos(w, origen) {
-  const c = { ...PESOS_DEFECTO, ...w };
+  const c = { ...PESOS_DEFECTO, ...completarPesos(w) };   // sin c6 (guardados antes de v14) → 0
   if (pesosValidos(c)) { pesos = c; return; }
   pesos = { ...PESOS_DEFECTO };
   alert(`Los pesos de ${origen} no sirven (C1 a C4 suman cero o hay valores fuera de rango). Se usan los pesos por defecto.`);
 }
 function pesosUI() {
   const cont = $('#sliders');
-  cont.innerHTML = ['c1', 'c2', 'c3', 'c4', 'c5'].map(k => `<div><label for="w-${k}">${NOMBRE_C[k]}: <b id="wv-${k}">${pesos[k].toFixed(2)}</b></label>
+  cont.innerHTML = ['c1', 'c2', 'c3', 'c4', 'c6', 'c5'].map(k => `<div><label for="w-${k}">${NOMBRE_C[k]}: <b id="wv-${k}">${pesos[k].toFixed(2)}</b></label>
     <input type="range" id="w-${k}" min="0" max="1" step="0.01" value="${pesos[k]}"></div>`).join('') +
     '<p id="w-aviso" class="suave" role="status" hidden>C1 a C4 no pueden quedar todos en cero: el índice no tendría con qué calcularse. Este peso queda en 0,01.</p>';
   cont.oninput = (e) => {
@@ -394,7 +410,7 @@ function pesosUI() {
     $('#w-aviso').hidden = !bloqueado;
     pesos = nuevo; $(`#wv-${k}`).textContent = pesos[k].toFixed(2); pintar();
   };
-  const pares = [['c1', 'c2'], ['c1', 'c3'], ['c1', 'c4'], ['c2', 'c3'], ['c2', 'c4'], ['c3', 'c4']];
+  const pares = [['c1', 'c2'], ['c1', 'c3'], ['c1', 'c4'], ['c1', 'c6'], ['c2', 'c3'], ['c2', 'c4'], ['c2', 'c6'], ['c3', 'c4'], ['c3', 'c6'], ['c4', 'c6']];
   $('#ahp').innerHTML = pares.map(([a, b], i) => `<div class="fila-flex" style="align-items:center;margin:4px 0">
     <span style="flex:1 1 200px">${NOMBRE_C[a].slice(3)} <b>vs</b> ${NOMBRE_C[b].slice(3)}</span>
     <select data-par="${i}" style="flex:0 1 260px">${[[5, `${a.toUpperCase()} mucho más`], [3, `${a.toUpperCase()} más`], [1, 'igual'], [1 / 3, `${b.toUpperCase()} más`], [1 / 5, `${b.toUpperCase()} mucho más`]]
@@ -402,7 +418,7 @@ function pesosUI() {
     '<button class="btn sec" id="b-ahp" style="margin-top:6px">Calcular pesos desde la comparación</button>';
   $('#b-ahp').onclick = () => {
     // AHP: matriz recíproca → media geométrica por fila → normalizar; C5 no entra (es penalización)
-    const k = ['c1', 'c2', 'c3', 'c4'], M = k.map(() => k.map(() => 1));
+    const k = ['c1', 'c2', 'c3', 'c4', 'c6'], M = k.map(() => k.map(() => 1));
     document.querySelectorAll('#ahp select').forEach(s => { const [a, b] = pares[s.dataset.par].map(x => k.indexOf(x)); const v = Number(s.value); M[a][b] = v; M[b][a] = 1 / v; });
     const g = M.map(f => Math.pow(f.reduce((p, x) => p * x, 1), 1 / k.length)), s = g.reduce((a, b) => a + b, 0);
     k.forEach((c, i) => { pesos[c] = +(g[i] / s).toFixed(3); });
