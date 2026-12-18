@@ -1,6 +1,6 @@
 {
-  "name": "Ranking de compilaciones",
-  "short_name": "Ranking",
+  "name": "Disponibilidad para compilación",
+  "short_name": "Disponibilidad",
   "description": "Prioriza los proyectos de mapas compilatorios según el material disponible.",
   "start_url": "./",
   "scope": "./",

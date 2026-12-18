@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Metodología del ranking</title>
+<title>Metodología del IDC</title>
 <meta name="description" content="Criterios, fórmulas, supuestos y límites del Índice de Disponibilidad para Compilación (IDC).">
 <link rel="icon" href="icono.svg" type="image/svg+xml">
 <style>
@@ -27,9 +27,9 @@ a { color: var(--marca); }
 </head>
 <body>
 <main>
-<p class="suave"><a href="./">← Volver al ranking</a></p>
+<p class="suave"><a href="./">← Volver a la aplicación</a></p>
 <h1>Índice de Disponibilidad para Compilación (IDC)</h1>
-<p class="suave">Metodología v1.3 · 18 de diciembre de 2026 (v1.2: 17 de diciembre; v1.1: 3 de diciembre; v1: 27 de noviembre) · Ranking de proyectos de mapas compilatorios</p>
+<p class="suave">Metodología v1.4 · 18 de diciembre de 2026 (v1.3: C6, mismo día; v1.2: 17 de diciembre; v1.1: 3 de diciembre; v1: 27 de noviembre) · Disponibilidad de material para los mapas compilatorios</p>
 
 <h2>1. Problema</h2>
 <p>El IDC ordena los proyectos de mapas compilatorios según el material disponible para compilarlos; es un insumo para priorizar, no la priorización misma, que considera además la importancia y la urgencia de cada área (§5). Contar trabajos previos no basta:
@@ -39,6 +39,13 @@ entrega un orden e indica cuánto depende de los pesos elegidos.</p>
 
 <h2>2. Componentes</h2>
 <p><b>Carta</b>: publicación oficial de SERNAGEOMIN. <b>Hoja</b>: unidad de la grilla del Plan Nacional de Geología. <b>Proyecto</b>: una o más hojas a compilar. Para cada proyecto (polígono <i>A</i>, escala objetivo <i>E</i>) se calculan seis componentes entre 0 y 1.</p>
+<p><b>Frontera y costa.</b> Cada proyecto se evalúa solo en su parte continental chilena: el polígono <i>A</i> es la intersección
+de sus hojas con el territorio chileno, y el anillo del entorno (C2) también se recorta. Las hojas fronterizas y costeras incluyen
+territorio de Bolivia, Argentina o el mar, donde no hay cartas ni datos chilenos; contarlo como área sin material castigaba a esas
+áreas por su ubicación. El límite es el contorno del Mapa Geológico de Chile 1:1.000.000 (SERNAGEOMIN, 2003;
+<code>tools/limite_chile.py</code>), con precisión del orden de 1 km. Control: la Carta Ollagüe en compilación, digitalizada solo en
+Chile, mide 1.511 km²; el recorte da 1.537 km² (+1,7 %). Cambia sobre todo el área evaluada de Ollagüe (54 % de sus hojas), Michilla
+(58 %), Negro de Aras-Cerro Salín, Pisagua, Caleta Lautaro-Quillagua (62–67 %) y La Pacana (74 %).</p>
 <table>
 <tr><th>Componente</th><th>Pregunta</th><th>Fuente precargada</th></tr>
 <tr><td><b>C1</b> Cobertura oficial interna</td><td>¿Qué parte del área ya tiene carta oficial, y de qué calidad?</td><td>Huellas de las cartas oficiales que tocan los proyectos o su entorno: <span data-cifra="cartas">83</span> en el inventario (manifest de cartas georreferenciadas + GDB del portal + láminas sin GDB)</td></tr>
@@ -49,7 +56,7 @@ entrega un orden e indica cuánto depende de los pesos elegidos.</p>
 <tr><td><b>C6</b> Facilidad de cartografía</td><td>¿Qué fracción del área corresponde a depósitos y qué fracción a roca?</td><td>Mapa Geológico de Chile 1:1.000.000 (valor inicial); el jefe de proyecto puede reemplazarlo por el que mida en los mapas existentes de su área</td></tr>
 </table>
 <span class="f">IDC = (w1·C1 + w2·C2 + w3·C3 + w4·C4 + w6·C6) / (w1+w2+w3+w4+w6) × (1 − w5·C5)</span>
-<p>Pesos por defecto (definidos por criterio, no calibrados): w1 = 0,30; w2 = 0,15; w3 = 0,25; w4 = 0,30; w5 = 0,5; w6 = 0,15. Si un proyecto no tiene valor de C6 (p. ej., un área cargada después), C6 no entra y se promedian C1–C4. Los perfiles y rankings congelados antes de la v1.3 no tenían C6: se leen con w6 = 0 y conservan su IDC. El equipo puede cambiarlos en «Pesos» (deslizadores o
+<p>Pesos por defecto (definidos por criterio, no calibrados): w1 = 0,30; w2 = 0,15; w3 = 0,25; w4 = 0,30; w5 = 0,5; w6 = 0,15. Si un proyecto no tiene valor de C6 (p. ej., un área cargada después), C6 no entra y se promedian C1–C4. Los perfiles y versiones de referencia guardados antes de la v1.3 no tenían C6: se leen con w6 = 0 y conservan su IDC. El equipo puede cambiarlos en «Pesos» (deslizadores o
 comparación por pares según el Proceso Analítico Jerárquico, AHP) y guardarlos como perfil con nombre.</p>
 
 <h3>2.1 Calidad de una carta oficial</h3>
@@ -66,7 +73,7 @@ E y e = denominadores de la escala del proyecto y de la carta (p. ej., 100.000 y
 calidad</b>, no la superficie cartografiada: cada carta aporta su fracción del área multiplicada por su calidad, y los aportes se
 combinan como si fueran independientes. Cuando las huellas se superponen mucho, la combinación queda por debajo de la superficie
 realmente cubierta; cuando no se superponen, coincide casi con ella. Comparada con la unión geométrica de las huellas (sin calidad,
-<code>node tools/comparar_union_c1.mjs</code>, inventario del 2026-12-01): igual en siete proyectos, −0,02 en Sierra de Moreno (4 cartas)
+<code>node tools/comparar_union_c1.mjs</code>, inventario del 2026-12-01, antes del recorte a Chile): igual en siete proyectos, −0,02 en Sierra de Moreno (4 cartas)
 y −0,22 en Copaquire-Ujina (6 cartas superpuestas: 0,77 frente a 0,99 de superficie cubierta). Las cartas oficiales que aparecen <i>citadas</i>
 en las referencias ubicadas en el área, pero que no tienen huella georreferenciada, entran con una cobertura supuesta de 30 % y un
 factor 0,8 por escala desconocida. No se cuentan si son la misma carta que ya entró por su huella (mismo año ±1 y una palabra
@@ -84,7 +91,7 @@ no hay dataciones dentro del área del proyecto, pero hay 825 a menos de ~25 km 
 hacia el área (p. ej., una unidad o franja morfoestructural de rumbo N-S que continúa a través del borde, o una ignimbrita que se extiende hacia el área; en cambio, en general no se extrapola un edificio volcánico ni un plutón del entorno, cuyos límites son locales) o si el área tiene un dominio geológico distinto. Por defecto es «media».</p>
 <p><b>Ancho del anillo: criterio, no calibración.</b> Que crezca con √área es deliberado (el entorno se mide en proporción al tamaño del
 proyecto: unos 27 km para una hoja de 30'×30'); el factor 0,5 y el mínimo de 20 km se fijaron por criterio. Prueba de sensibilidad
-(1 de diciembre de 2026, con los antecedentes y descartes del equipo): con factor 0,3, 0,5 y 0,7 y mínimo de 10, 20 y 30 km
+(1 de diciembre de 2026, antes del recorte a Chile, con los antecedentes y descartes del equipo): con factor 0,3, 0,5 y 0,7 y mínimo de 10, 20 y 30 km
 (9 combinaciones) el orden de los 9 proyectos no cambia; el IDC varía a lo más ±0,01 y C2 a lo más ±0,05 (La Pacana, el proyecto
 más grande). Para repetirla: <code>node tools/sensibilidad_anillo.mjs estado.json</code>.</p>
 
@@ -154,12 +161,12 @@ independiente de 3.000 puntos por proyecto coincide con el cálculo por áreas e
 quebrada y los abanicos pequeños, que subestiman los depósitos cuaternarios, pero también los afloramientos menores de roca dentro de
 las pampas y los llanos de gravas, que los sobrestiman; el sesgo neto de cada proyecto no se conoce. Por eso el jefe de proyecto puede
 reemplazar el valor por el que mida en los mapas existentes de su área (ficha del proyecto, «Depósitos (% del área)», con su fuente);
-el ranking muestra ✎ cuando el valor es del equipo.</p>
-<h2>3. Robustez del ranking</h2>
+la tabla de disponibilidad muestra ✎ cuando el valor es del equipo.</p>
+<h2>3. Robustez del orden</h2>
 <p>Los pesos son una decisión del equipo y tienen incertidumbre. La plataforma sortea 1.000 veces los pesos (cada uno ±30 %,
 distribución uniforme) y registra el puesto de cada proyecto. El «rango 90 %» es el intervalo de puestos en el que cae el proyecto
-el 90 % de las veces. Si el intervalo de un proyecto se cruza con el del vecino, se marca <b>empate</b>: con el material disponible, la diferencia entre ambos es
-menor que el efecto de cambiar los pesos; al pasar el cursor sobre «empate» se ve en qué porcentaje de los sorteos se invierte el orden de
+el 90 % de las veces. Si el intervalo de un proyecto se cruza con el del vecino, se marca como <b>similar</b>: con el material disponible, la diferencia entre ambos es
+menor que el efecto de cambiar los pesos; al pasar el cursor sobre «similar» se ve en qué porcentaje de los sorteos se invierte el orden de
 cada par. Un puesto «estable» lo es <b>solo frente a esta variación de los pesos</b>. El sorteo no varía la ubicación de las
 referencias, la cobertura de las cartas (huellas rectangulares, cobertura supuesta de las cartas citadas), los factores de calidad
 (año, escala, tipo, método), las constantes de saturación ni las fuentes que faltan; esa incertidumbre no está incluida en el
@@ -186,8 +193,9 @@ todas por limitación de la fuente. Las edades de tesis y artículos (planillas,
 antecedente con «trae edades».</li>
 <li><b>La huella de una carta es su rectángulo</b> (rectángulo envolvente georreferenciado), no el contorno real del área mapeada; en cartas de borde
 costero o fronterizo sobreestima la cobertura.</li>
-<li><b>Territorio extranjero.</b> Las áreas de los proyectos aún no se recortan al territorio nacional: en hojas fronterizas
-(Ollagüe, La Pacana, Sierra de Moreno) las celdas en Bolivia o Argentina cuentan como celdas sin dato, lo que subestima C4 y C3.</li>
+<li><b>Frontera.</b> Desde la v1.4 las áreas se recortan al territorio continental chileno (§2). El límite es el del mapa
+1:1.000.000: en sectores donde la frontera y un poblado están a menos de ~1 km (p. ej., Colchane-Pisiga) no los separa. Las huellas
+rectangulares de las cartas (C1) se intersectan con el área ya recortada, de modo que su parte en el mar o en el extranjero no cuenta.</li>
 <li><b>Pendientes de criterio geológico:</b> ponderar las dataciones por tipo de edad (las edades Re-Os en molibdenita y ⁴⁰Ar/³⁹Ar en minerales de alteración fechan la mineralización o la alteración hidrotermal, no la unidad;
 las trazas de fisión fechan el enfriamiento, no la cristalización; las edades U-Pb en circones detríticos dan solo una edad máxima de depósito;
 las edades modelo Sm-Nd (T<sub>DM</sub>) no fechan un evento de la unidad y deberían excluirse), y permitir marcar un tipo de dato como «no aplica»

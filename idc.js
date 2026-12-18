@@ -72,16 +72,27 @@ function interArea(turf, a, b) {
 }
 
 /** Prepara la geometría del proyecto una vez (área, anillo, grilla). */
-export function prepararProyecto(turf, feat, P = PARAM) {
+/** Recorta una geometría al territorio chileno (frontera y costa del 1:1.000.000). Sin intersección → null. */
+export function recortarAChile(turf, f, chile) {
+  if (!chile || !f) return f;
+  if (!solapanBbox(turf.bbox(f), turf.bbox(chile))) return null;
+  const i = turf.intersect(turf.featureCollection([f, chile]));
+  return i ? { ...i, properties: f.properties } : null;
+}
+
+export function prepararProyecto(turf, feat0, P = PARAM, chile = null) {
+  // El proyecto se evalúa solo en su parte continental chilena: las celdas en Bolivia, Argentina o el mar no cuentan.
+  const areaTotalM2 = turf.area(feat0);
+  const feat = recortarAChile(turf, feat0, chile) || feat0;
   const E = feat.properties.escala;
   const areaM2 = turf.area(feat);
   const anchoKm = Math.max(P.anilloMinKm, P.anilloFrac * Math.sqrt(areaM2 / 1e6));
   const ext = turf.buffer(feat, anchoKm, { units: 'kilometers' });
-  const anillo = turf.difference(turf.featureCollection([ext, feat]));
+  const anillo = recortarAChile(turf, turf.difference(turf.featureCollection([ext, feat])), chile);
   const celdaKm = E / 100000;                       // 1 cm a la escala E
   const grilla = grillaCentros(turf, feat, celdaKm);
   const grillaAnillo = anillo ? grillaCentros(turf, anillo, celdaKm) : null;
-  return { feat, E, areaM2, anchoKm, ext, anillo, celdaKm, grilla, grillaAnillo, bbox: turf.bbox(feat) };
+  return { feat, E, areaM2, areaTotalM2, recortado: !!chile && areaM2 < areaTotalM2 * 0.999, anchoKm, ext, anillo, celdaKm, grilla, grillaAnillo, bbox: turf.bbox(feat) };
 }
 
 export function c1Cobertura(turf, pp, cartas, refsCartaOficial, P = PARAM) {
@@ -258,7 +269,7 @@ export const tieneGeofisica = (feat) => {
 
 /** Arma los insumos de un proyecto desde el inventario + lo agregado por el equipo, y calcula todo. */
 export function evaluarProyecto(turf, feat, inv, extra = {}, P = PARAM) {
-  const pp = prepararProyecto(turf, feat, P);
+  const pp = prepararProyecto(turf, feat, P, inv.chile?.features?.[0] || null);
   const pid = feat.properties.id;
   const descartadas = new Set(extra.descartadas || []);
   const refsP = inv.referencias
@@ -271,9 +282,9 @@ export function evaluarProyecto(turf, feat, inv, extra = {}, P = PARAM) {
     const id = a.id || `a${i}`; if (descartadas.has(id)) return;
     const g = { type: 'Feature', properties: {}, geometry: a.geom };
     let cob = 0;
-    if (a.geom.type === 'Point') cob = turf.booleanPointInPolygon(g, feat) ? 1 : 0;
+    if (a.geom.type === 'Point') cob = turf.booleanPointInPolygon(g, pp.feat) ? 1 : 0;
     // un artículo regional que cubre el proyecto aporta según la fracción de SU huella que cae dentro
-    else { const ar = turf.area(g); cob = ar > 0 ? Math.min(1, interArea(turf, feat, g) / ar) : 0; }
+    else { const ar = turf.area(g); cob = ar > 0 ? Math.min(1, interArea(turf, pp.feat, g) / ar) : 0; }
     if (cob > 0.05) andean.push({ ...a, _id: id, tipo: 'articulo', conf: a.confianza === 'alta' ? 'alta' : 'media', cobertura: cob });
   });
   const manuales = (extra.manuales || []).map(m => ({ ...m, tipo: m.tipo || 'manual', conf: 'alta' }));
@@ -287,7 +298,7 @@ export function evaluarProyecto(turf, feat, inv, extra = {}, P = PARAM) {
     c5: c5Conflictos(extra.conflictos || 0, P),
     c6: c6Depositos(pid, inv, extra),
   };
-  return { id: pid, nombre: feat.properties.nombre, escala: pp.E, areaKm2: pp.areaM2 / 1e6, anilloKm: pp.anchoKm, comp };
+  return { id: pid, nombre: feat.properties.nombre, escala: pp.E, areaKm2: pp.areaM2 / 1e6, areaTotalKm2: pp.areaTotalM2 / 1e6, recortado: pp.recortado, anilloKm: pp.anchoKm, comp };
 }
 
 // ------------------------------------------------------------------ evidencia y cifras del inventario
