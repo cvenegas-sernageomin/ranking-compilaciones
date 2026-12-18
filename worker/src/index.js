@@ -147,18 +147,18 @@ async function rutear(req, env) {
     jefe();
     const { nombre, nota = '', pesos, filas, meta = {} } = await cuerpo(req);
     const n = String(nombre || '').trim().slice(0, 80); if (!n) throw err(400, 'nombre vacío');
-    if (!pesosValidos(pesos) || !Array.isArray(filas) || !filas.length) throw err(400, 'ranking inválido');
+    if (!pesosValidos(pesos) || !Array.isArray(filas) || !filas.length) throw err(400, 'versión inválida');
     const rid = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     await db.prepare('INSERT INTO rankings (id, nombre, nota, pesos, filas, meta, autor, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(rid, n, String(nota).slice(0, 1000), JSON.stringify(pesos), JSON.stringify(filas), JSON.stringify(meta), autor, ts).run();
-    await log('congela ranking', null, `${n}: ${filas.slice(0, 3).map(f => `${f.puesto}. ${f.nombre}`).join(', ')}…`);
+    await log('guarda versión de referencia', null, `${n}: ${filas.slice(0, 3).map(f => `${f.puesto}. ${f.nombre}`).join(', ')}…`);
     return json({ ok: true, id: rid, ts });
   }
   if (recurso === 'ranking' && req.method === 'DELETE') {
     jefe(); id(a);
     const r = await db.prepare('SELECT nombre FROM rankings WHERE id = ?').bind(a).first();
     await db.prepare('UPDATE rankings SET borrado = 1 WHERE id = ?').bind(a).run();
-    await log('borra ranking congelado', null, r?.nombre || a);
+    await log('borra versión de referencia', null, r?.nombre || a);
     return json({ ok: true, ts });
   }
   if (recurso === 'accesos' && req.method === 'GET') {
@@ -213,7 +213,8 @@ function generarCodigo() {
   const s = [...b].map(x => abc[x % abc.length]).join('');
   return `PRY-${s.slice(0, 5)}-${s.slice(5)}`;
 }
-const pesosValidos = (p) => p && ['c1', 'c2', 'c3', 'c4', 'c5'].every(k => typeof p[k] === 'number' && p[k] >= 0 && p[k] <= 1);
+const pesosValidos = (p) => p && ['c1', 'c2', 'c3', 'c4', 'c5'].every(k => typeof p[k] === 'number' && p[k] >= 0 && p[k] <= 1)
+  && (p.c6 == null || (typeof p.c6 === 'number' && p.c6 >= 0 && p.c6 <= 1));   // c6 (depósitos) es opcional: perfiles anteriores no lo traen
 
 async function cuerpo(req) {
   const t = await req.text();

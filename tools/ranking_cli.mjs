@@ -4,6 +4,7 @@ import * as turf from '@turf/turf';
 import { evaluarProyecto, idc, montecarlo, PESOS_DEFECTO } from '../app/idc.js';
 const inv = JSON.parse(readFileSync(new URL('../app/datos/inventario.json', import.meta.url)));
 inv.depositos = JSON.parse(readFileSync(new URL('../app/datos/depositos.json', import.meta.url)));
+inv.chile = JSON.parse(readFileSync(new URL('../app/datos/chile_norte.geojson', import.meta.url)));
 const P = JSON.parse(readFileSync(new URL('../datos/proyectos.geojson', import.meta.url))).features;
 const t0 = Date.now();
 const ev = Object.fromEntries(P.map(f => [f.properties.id, evaluarProyecto(turf, f, inv)]));

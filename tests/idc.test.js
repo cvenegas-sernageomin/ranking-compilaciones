@@ -157,3 +157,25 @@ test('C6: pesos guardados antes de C6 reproducen su IDC; el valor del equipo ree
   assert.equal(e.comp.c6.valor, 0.2); assert.equal(e.comp.c6.origen, 'equipo');
   assert.equal(pesosValidos({ ...PESOS_DEFECTO, c6: -0.1 }), false);
 });
+
+// ------------------------------------------------------------------ frontera (recorte a Chile)
+test('frontera: con la mitad del área fuera de Chile, C4 se mide solo en la parte chilena', () => {
+  // proyecto de 0,5° × 0,5°; «Chile» = mitad oeste; datos repartidos solo en la mitad oeste
+  const chile = { type: 'FeatureCollection', features: [turf.bboxPolygon([-70, -23, -68.75, -21])] };
+  const duros = { geocronologia: { campos: ['lon', 'lat', 'metodo'], filas: grilla([-69, -22, -68.75, -21.5], 0.02) } };
+  const sin = evaluarProyecto(turf, hoja(-69, -22), { ...vacio, duros });
+  const con = evaluarProyecto(turf, hoja(-69, -22), { ...vacio, duros, chile });
+  const soloOeste = evaluarProyecto(turf, { ...turf.bboxPolygon([-69, -22, -68.75, -21.5]), properties: { id: 'p', nombre: 'p', escala: 100000, hojas: [] } }, { ...vacio, duros });
+  assert.ok(Math.abs(con.areaKm2 - sin.areaKm2 / 2) < sin.areaKm2 * 0.01, `${con.areaKm2} vs ${sin.areaKm2}`);
+  assert.ok(con.recortado && !sin.recortado);
+  assert.ok(con.comp.c4.valor > sin.comp.c4.valor, `${con.comp.c4.valor} ≤ ${sin.comp.c4.valor}`);
+  assert.ok(Math.abs(con.comp.c4.valor - soloOeste.comp.c4.valor) < 0.02, `${con.comp.c4.valor} vs ${soloOeste.comp.c4.valor}`);
+});
+
+test('frontera: el límite del 1:1.000.000 deja dentro las localidades chilenas y fuera Bolivia, Argentina y el mar', () => {
+  const ch = JSON.parse(readFileSync(new URL('../app/datos/chile_norte.geojson', import.meta.url))).features[0];
+  const dentro = [[-68.93, -22.46], [-70.14, -20.22], [-68.20, -22.91], [-68.255, -21.224], [-70.40, -23.65]];
+  const fuera = [[-66.82, -20.46], [-67.78, -22.20], [-67.82, -22.79], [-66.37, -23.40], [-70.40, -22.10], [-70.35, -19.60]];
+  for (const p of dentro) assert.ok(turf.booleanPointInPolygon(turf.point(p), ch), `debería estar dentro: ${p}`);
+  for (const p of fuera) assert.ok(!turf.booleanPointInPolygon(turf.point(p), ch), `debería estar fuera: ${p}`);
+});

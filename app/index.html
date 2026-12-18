@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ranking de compilaciones</title>
+<title>Disponibilidad para compilación</title>
 <meta name="description" content="Prioriza los proyectos de mapas compilatorios según el material disponible: cartas oficiales, entorno, antecedentes y datos duros.">
 <meta name="theme-color" content="#1d4e5f">
 <link rel="manifest" href="manifest.webmanifest">
@@ -103,24 +103,24 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
 </style>
 </head>
 <body>
-<div id="banner-instalar" role="status"><span>📲 Instala el Ranking como app</span><button class="btn mini" id="bi-instalar">Instalar</button><button class="btn mini sec" id="bi-cerrar" aria-label="Cerrar">✕</button></div>
+<div id="banner-instalar" role="status"><span>📲 Instala la app</span><button class="btn mini" id="bi-instalar">Instalar</button><button class="btn mini sec" id="bi-cerrar" aria-label="Cerrar">✕</button></div>
 <header>
-  <h1>Ranking de compilaciones</h1>
+  <h1>Disponibilidad para compilación</h1>
   <button id="b-instalar" title="Instalar como app">📲</button>
   <button id="b-ayuda" title="¿Cómo se usa?">?</button>
 </header>
 <nav id="pestanas">
-  <button data-v="ranking" class="activo">Ranking</button>
-  <button data-v="mapa">Mapa</button>
+  <button data-v="mapa" class="activo">Mapa</button>
   <button data-v="proyecto">Proyecto</button>
   <button data-v="pesos">Pesos</button>
-  <button data-v="bitacora">Bitácora<span class="insignia" id="ins-bitacora"></span></button>
   <button data-v="ajustes">Equipo y datos</button>
+  <button data-v="ranking">Disponibilidad</button>
+  <button data-v="bitacora">Bitácora<span class="insignia" id="ins-bitacora"></span></button>
 </nav>
 <main>
   <div id="aviso-modo" class="aviso" hidden></div>
 
-  <section class="vista activa" id="v-ranking">
+  <section class="vista" id="v-ranking">
     <div class="tarjeta">
       <div class="fila-flex" style="align-items:center">
         <div style="flex:2 1 260px"><h2 style="margin:0">Proyectos ordenados por el Índice de Disponibilidad para Compilación</h2>
@@ -144,9 +144,9 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
     </div>
     <div class="tarjeta">
       <div class="fila-flex" style="align-items:center">
-        <div style="flex:2 1 260px"><h2 style="margin:0">Rankings oficiales congelados</h2>
-          <span class="suave">Foto del ranking con fecha, pesos y nota: no cambia aunque después se agreguen antecedentes. «Ver» lo compara con el actual.</span></div>
-        <button class="btn solo-jefe" id="b-congelar" style="flex:0 0 auto">Congelar el ranking actual</button>
+        <div style="flex:2 1 260px"><h2 style="margin:0">Versiones de referencia</h2>
+          <span class="suave">Foto del orden acordado, con fecha, pesos y nota: no cambia aunque después se agreguen antecedentes. «Ver» la compara con el cálculo actual.</span></div>
+        <button class="btn solo-jefe" id="b-congelar" style="flex:0 0 auto">Guardar como versión de referencia</button>
       </div>
       <ul class="lista" id="lista-rankings" style="margin-top:8px"></ul>
     </div>
@@ -158,7 +158,7 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
     </div>
   </section>
 
-  <section class="vista" id="v-mapa">
+  <section class="vista activa" id="v-mapa">
     <div id="mapa"></div>
   </section>
 
@@ -174,7 +174,7 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
   <section class="vista" id="v-pesos">
     <div class="tarjeta">
       <h2>Pesos de los componentes</h2>
-      <p class="suave">Mueve los deslizadores o responde la comparación por pares. El ranking se recalcula al instante. Guarda el perfil para que el equipo lo use.</p>
+      <p class="suave">Mueve los deslizadores o responde la comparación por pares. El orden se recalcula al instante. Guarda el perfil para que el equipo lo use.</p>
       <div class="grid2" id="sliders"></div>
       <h3>Comparación por pares (opcional)</h3>
       <p class="suave">Para cada par, ¿cuál importa más para decidir qué compilar primero? 1 = igual; 3 = moderadamente más; 5 = mucho más.</p>
@@ -305,10 +305,10 @@ fieldset.formatos label { display: inline-flex; align-items: center; gap: 4px; f
 
 <dialog id="d-ayuda">
   <div class="tarjetas-ayuda" id="tarjetas-ayuda">
-    <div><h2>¿Para qué sirve?</h2><p>Ordena los proyectos de mapas compilatorios según cuánto material confiable hay para hacerlos. Más trabajos previos no siempre significa más calidad: cada fuente se pondera.</p></div>
+    <div><h2>¿Para qué sirve?</h2><p>Muestra con cuánto material confiable cuenta cada área de compilación, para planificar en qué orden abordarlas. No es una competencia: un índice bajo solo indica menos material de partida, no menor importancia. Más trabajos previos no siempre significa más calidad: cada fuente se pondera.</p></div>
     <div><h2>Lo que ya viene cargado</h2><p>Cartas oficiales georreferenciadas, referencias de las cartas vecinas ubicadas por topónimos IGM, artículos de Andean Geology y edades, estructuras, fósiles y yacimientos de las GDB publicadas.</p></div>
-    <div><h2>Lo que agrega el equipo</h2><p>En «Proyecto»: descarta referencias que no corresponden, agrega tesis, informes inéditos o planillas con su rúbrica, y ajusta la escala, la extrapolabilidad del entorno y los conflictos conocidos.</p></div>
-    <div><h2>Pesos y robustez</h2><p>En «Pesos» el equipo acuerda cuánto vale cada componente. El rango 90 % dice si el puesto se mantiene al variar los pesos o si depende de ellos: si dos proyectos se cruzan, es empate. No mide la incertidumbre de las fuentes (referencias mal ubicadas, coberturas supuestas).</p></div>
+    <div><h2>Lo que agrega el equipo</h2><p>En «Proyecto»: descarta referencias que no corresponden, agrega tesis, informes inéditos o planillas con su rúbrica, y ajusta la escala, la extrapolabilidad del entorno, los conflictos conocidos y el % de depósitos. También se puede entregar una carpeta con todo lo compilado a la jefatura, que lo carga y hace el análisis integrado del área.</p></div>
+    <div><h2>Pesos y robustez</h2><p>En «Pesos» el equipo acuerda cuánto vale cada componente. El rango 90 % dice si el orden se mantiene al variar los pesos o si depende de ellos: si dos áreas se cruzan, la diferencia entre ellas es menor que el efecto de los pesos. No mide la incertidumbre de las fuentes (referencias mal ubicadas, coberturas supuestas).</p></div>
   </div>
   <div class="puntos-ayuda" id="puntos-ayuda"></div>
   <div class="fila-flex"><button class="btn sec" id="ay-ant" style="flex:0 0 auto">Anterior</button><button class="btn" id="ay-sig" style="flex:0 0 auto">Siguiente</button></div>

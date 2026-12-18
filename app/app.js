@@ -2,7 +2,7 @@ import { idc, montecarlo, pesosValidos, toponimosEn, PESOS_DEFECTO, PARAM, calid
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v14';
+const APP_VER = 'v15';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);
@@ -18,14 +18,16 @@ const calc = new Worker(`calc.js?v=${APP_VER}`);   // con versión: si no, el na
 
 // ------------------------------------------------------------------ carga
 async function iniciar() {
-  const [i, p, d] = await Promise.all([fetch('datos/inventario.json').then(r => r.json()), fetch('datos/proyectos.geojson').then(r => r.json()),
-    fetch('datos/depositos.json').then(r => r.json()).catch(() => null)]);   // C6: fracción de depósitos del 1:1M
-  inv = { ...i, depositos: d }; base = p.features;
+  const [i, p, d, ch] = await Promise.all([fetch('datos/inventario.json').then(r => r.json()), fetch('datos/proyectos.geojson').then(r => r.json()),
+    fetch('datos/depositos.json').then(r => r.json()).catch(() => null),     // C6: fracción de depósitos del 1:1M
+    fetch('datos/chile_norte.geojson').then(r => r.json())]);                 // frontera y costa: se evalúa solo en Chile
+  inv = { ...i, depositos: d, chile: ch }; base = p.features;
   calc.postMessage({ tipo: 'inventario', inv });
   const c = A.conf(); $('#cfg-autor').value = c.autor; $('#cfg-equipo').value = c.equipo;
   infoInventario();
   await conectar(false);
   pestanas(); pesosUI(); ayudaUI(); instalarUI();
+  mostrar('mapa');   // primera pestaña: el mapa (Leaflet necesita el contenedor visible)
   if (!leerLS('rankcomp.ayuda-vista')) abrirAyuda();
 }
 
@@ -83,7 +85,7 @@ function ranking() {
 }
 
 // ------------------------------------------------------------------ vistas
-let vistaActual = 'ranking';
+let vistaActual = 'mapa';
 function pestanas() {
   $('#pestanas').onclick = (e) => { const v = e.target.dataset?.v; if (v) mostrar(v); };
 }
@@ -116,7 +118,7 @@ function pintarRanking() {
       <td>${f.comp.c6?.valor != null ? `${barra(f.comp.c6.valor, COLOR_C.c6)}<span class="suave">${f2(f.comp.c6.valor)}${f.comp.c6.origen === 'equipo' ? ' ✎' : ''}</span>` : '<span class="suave">—</span>'}</td>
       <td class="num">${f.comp.c5.n || '—'}</td>
       <td class="num idc">${f2(f.v)}</td>
-      <td class="rango">${f.mc.p05 === f.mc.p95 ? `${f.mc.p05}.º estable` : `${f.mc.p05}.º–${f.mc.p95}.º`}${f.empate.length ? `<span class="empate" title="${esc(textoEmpate(f))}">empate</span>` : ''}</td>
+      <td class="rango">${f.mc.p05 === f.mc.p95 ? `${f.mc.p05}.º estable` : `${f.mc.p05}.º–${f.mc.p95}.º`}${f.empate.length ? `<span class="empate" title="${esc(textoEmpate(f))}">similar</span>` : ''}</td>
     </tr>`).join('');
   $('#t-ranking tbody').onclick = (e) => { const tr = e.target.closest('tr'); if (tr) { seleccion = tr.dataset.pid; mostrar('proyecto'); } };
   pintarCongelados();
@@ -153,13 +155,13 @@ function pintarCongelados() {
   $('#lista-rankings').innerHTML = rs.length ? rs.map(r => `<li><span style="flex:1"><b>${esc(r.nombre)}</b>
       <span class="suave">· ${fecha(r.ts)}${r.autor ? ` · ${esc(r.autor)}` : ''} · 1.º ${esc(r.filas[0]?.nombre || '')}${r.nota ? ` · ${esc(r.nota.slice(0, 120))}` : ''}</span></span>
       <button class="btn mini sec" data-ver="${esc(r.id)}">Ver</button></li>`).join('')
-    : '<li class="suave">Ninguno todavía. Cuando el ranking esté acordado, la jefatura lo congela aquí.</li>';
+    : '<li class="suave">Ninguna todavía. Cuando el orden esté acordado, la jefatura lo guarda aquí.</li>';
   $('#lista-rankings').onclick = (e) => { const b = e.target.closest('[data-ver]'); if (b) verCongelado(b.dataset.ver); };
 }
 $('#b-congelar').onclick = async () => {
   if (pendientes.size) return alert('Espera a que termine el cálculo.');
   const filas = ranking(); if (!filas.length) return;
-  const nombre = prompt('Nombre del ranking (p. ej. «Priorización 2027, comité 12-12-2026»):'); if (!nombre?.trim()) return;
+  const nombre = prompt('Nombre de la versión (p. ej. «Priorización 2027, comité 12-12-2026»):'); if (!nombre?.trim()) return;
   const nota = prompt('Nota o acuerdo (opcional):') ?? '';
   const perfil = A.actual().perfiles.find(p => JSON.stringify(p.pesos) === JSON.stringify(pesos))?.nombre || '';
   try {
@@ -172,7 +174,7 @@ function verCongelado(rid) {
   const r = (A.actual().rankings || []).find(x => x.id === rid); if (!r) return;
   const hoy = Object.fromEntries(ranking().map(f => [f.id, f.puesto]));
   $('#dr-titulo').textContent = r.nombre;
-  $('#dr-meta').innerHTML = `Congelado el ${fecha(r.ts)}${r.autor ? ` por ${esc(r.autor)}` : ''}. Pesos: ${Object.entries(r.pesos).map(([k, v]) => `${k.toUpperCase()} ${v.toFixed(2)}`).join(' · ')}${r.meta?.perfil ? ` (perfil «${esc(r.meta.perfil)}»)` : ''}.
+  $('#dr-meta').innerHTML = `Guardada el ${fecha(r.ts)}${r.autor ? ` por ${esc(r.autor)}` : ''}. Pesos: ${Object.entries(r.pesos).map(([k, v]) => `${k.toUpperCase()} ${v.toFixed(2)}`).join(' · ')}${r.meta?.perfil ? ` (perfil «${esc(r.meta.perfil)}»)` : ''}.
     ${r.meta?.antecedentesEquipo != null ? `En ese momento: ${r.meta.antecedentesEquipo} antecedentes del equipo y ${r.meta.descartes} descartes; inventario del ${esc(String(r.meta.inventario || '').slice(0, 10))}.` : ''}
     ${r.nota ? `<br><b>Nota:</b> ${esc(r.nota)}` : ''}<br>«Hoy» es el puesto con los datos y pesos que tienes ahora en pantalla.`;
   $('#dr-tabla tbody').innerHTML = r.filas.map(f => {
@@ -180,11 +182,11 @@ function verCongelado(rid) {
     return `<tr><td class="num">${f.puesto}</td><td>${esc(f.nombre)}</td><td class="num">${f2(f.v)}</td><td class="rango">${f.p05 === f.p95 ? `${f.p05}.º estable` : `${f.p05}.º–${f.p95}.º`}</td>
       <td class="num">${h ?? '—'}</td><td class="num">${d ? `<span class="${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>` : d === 0 ? '=' : 'ya no está'}</td></tr>`;
   }).join('');
-  $('#dr-usar').onclick = () => { usarPesos(r.pesos, `el ranking «${r.nombre}»`); pesosUI(); $('#d-ranking').close(); pintar(); };
+  $('#dr-usar').onclick = () => { usarPesos(r.pesos, `la versión «${r.nombre}»`); pesosUI(); $('#d-ranking').close(); pintar(); };
   $('#dr-csv').onclick = () => descargarCSV(r.filas, r.pesos, `ranking-${slug(r.nombre)}`);
   $('#dr-borrar').hidden = !A.esJefe();
   $('#dr-borrar').onclick = async () => {
-    if (!confirm(`¿Borrar el ranking congelado «${r.nombre}»? Queda registrado en la bitácora.`)) return;
+    if (!confirm(`¿Borrar la versión de referencia «${r.nombre}»? Queda registrado en la bitácora.`)) return;
     try { await A.borrarRanking(r.id); $('#d-ranking').close(); pintar(); } catch (e) { alerta(e); }
   };
   $('#d-ranking').showModal();
@@ -201,6 +203,8 @@ function mapaUI() {
   topo.addTo(mapa);
   capas.proyectos = L.geoJSON(null, { style: estiloProyecto, onEachFeature: (f, l) => l.on('click', () => { seleccion = f.properties.id; mostrar('proyecto'); }) }).addTo(mapa);
   capas.cartas = L.layerGroup().addTo(mapa);
+  // Frontera y costa: el IDC se calcula solo en la parte chilena de cada proyecto
+  capas.chile = L.geoJSON(inv.chile, { interactive: false, renderer: L.svg(), style: { color: '#e6007e', weight: 3, opacity: 0.95, dashArray: '8 5', fill: false } }).addTo(mapa);
   capas.duros = L.layerGroup();
   capas.andean = L.layerGroup();
   const colores = { geocronologia: '#c0392b', estructuras: '#2c6e9e', fosiles: '#8e6c1f', yacimientos: '#666' };
@@ -216,7 +220,7 @@ function mapaUI() {
       .bindTooltip(`${c.informe} ${escTxt(c.escala)} (${c.anio || '¿año?'}): ${c.titulo}`).addTo(capas.cartas);
   }
   L.control.layers({ 'Topográfico': topo, 'Calles': osm, 'Satelital': sat },
-    { 'Proyectos (color = IDC)': capas.proyectos, 'Cartas oficiales (huella)': capas.cartas, 'Datos puntuales': capas.duros, 'Andean Geology': capas.andean }, { collapsed: true }).addTo(mapa);
+    { 'Proyectos (color = IDC)': capas.proyectos, 'Cartas oficiales (huella)': capas.cartas, 'Frontera y costa (área evaluada)': capas.chile, 'Datos puntuales': capas.duros, 'Andean Geology': capas.andean }, { collapsed: true }).addTo(mapa);
 }
 const rampa = (v) => `hsl(${Math.round(20 + v * 110)}, 55%, 42%)`;
 function estiloProyecto(f) {
@@ -254,7 +258,7 @@ function pintarFicha() {
   $('#ficha').innerHTML = `
   <div class="tarjeta">
     <h2>Ajustes del equipo</h2>
-    <p class="suave">${hojas.length ? `Hojas: ${hojas.map(h => `${esc(h.codigo || '')} ${esc(h.nombre)}`).join(' · ')}. ` : ''}Área ${Math.round(e.areaKm2).toLocaleString('es-CL')} km²; anillo del entorno: ${Math.round(e.anilloKm)} km; celda de datos duros: ${c.c4.celdaKm} km.</p>
+    <p class="suave">${hojas.length ? `Hojas: ${hojas.map(h => `${esc(h.codigo || '')} ${esc(h.nombre)}`).join(' · ')}. ` : ''}Área evaluada ${Math.round(e.areaKm2).toLocaleString('es-CL')} km²${e.recortado ? ` (solo la parte continental chilena, de ${Math.round(e.areaTotalKm2).toLocaleString('es-CL')} km² de las hojas)` : ''}; anillo del entorno: ${Math.round(e.anilloKm)} km; celda de datos duros: ${c.c4.celdaKm} km.</p>
     <div class="fila-flex">
       <div><label for="aj-escala">Escala objetivo</label><select id="aj-escala">${[50000, 100000, 250000].map(v => `<option value="${v}" ${v === e.escala ? 'selected' : ''}>${escTxt(v)}</option>`).join('')}</select></div>
       <div><label for="aj-extrap">Extrapolabilidad del entorno</label><select id="aj-extrap">${['alta', 'media', 'baja'].map(v => `<option ${v === (ex.extrapolabilidad || 'media') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -442,7 +446,7 @@ async function conectar(manual = true) {
       aviso.hidden = false; aviso.textContent = 'Modo local: lo que agregues no se comparte. Para trabajar en equipo, ingresa el código en «Equipo y datos».';
     } else {
       const y = A.yo();
-      est.textContent = `Conectado como ${y.nombre || '(sin nombre)'} · ${y.rol === 'jefe' ? 'jefatura: puedes editar todo, crear códigos y congelar rankings'
+      est.textContent = `Conectado como ${y.nombre || '(sin nombre)'} · ${y.rol === 'jefe' ? 'jefatura: puedes editar todo, crear códigos y guardar versiones de referencia'
         : `jefe de proyecto: editas ${nombresDe(y.pids)}`}.${r.pendientes ? ` ${r.pendientes} cambio(s) esperan conexión.` : ''}`;
       aviso.hidden = true;
     }
@@ -477,7 +481,7 @@ function pintarBitacora() {
   const todas = [...(A.actual().bitacora || []), ...bitExtra];
   const sp = $('#bit-proy'), sa = $('#bit-autor'), vp = sp.value, va = sa.value;
   const pids = [...new Set(todas.map(b => b.pid).filter(Boolean))], autores = [...new Set(todas.map(b => b.autor).filter(Boolean))].sort();
-  sp.innerHTML = `<option value="">Todos</option><option value="__gen" ${vp === '__gen' ? 'selected' : ''}>Generales (pesos, rankings, códigos)</option>` +
+  sp.innerHTML = `<option value="">Todos</option><option value="__gen" ${vp === '__gen' ? 'selected' : ''}>Generales (pesos, versiones, códigos)</option>` +
     pids.map(p => `<option value="${esc(p)}" ${p === vp ? 'selected' : ''}>${esc(nombreDe(p))}</option>`).join('');
   sa.innerHTML = `<option value="">Todas</option>` + autores.map(a => `<option ${a === va ? 'selected' : ''}>${esc(a)}</option>`).join('');
   const v = visto(), solo = $('#bit-nuevo').checked;
@@ -584,7 +588,7 @@ async function instalar() {
   const pasos = /iPhone|iPad/.test(ua) ? ['Toca el botón Compartir (cuadrado con flecha) abajo.', 'Elige «Agregar a pantalla de inicio».', 'Confirma con «Agregar».']
     : /SamsungBrowser/.test(ua) ? ['Toca el menú ☰ abajo a la derecha.', 'Elige «Agregar página a» → «Pantalla de inicio».']
     : /Firefox/.test(ua) ? ['Abre el menú ⋮.', 'Elige «Instalar» o «Agregar a pantalla de inicio».']
-    : ['Abre el menú ⋮ del navegador (arriba a la derecha).', 'Elige «Instalar Ranking de compilaciones» o «Agregar a pantalla de inicio».', 'Confirma.'];
+    : ['Abre el menú ⋮ del navegador (arriba a la derecha).', 'Elige «Instalar Disponibilidad para compilación» o «Agregar a pantalla de inicio».', 'Confirma.'];
   $('#pasos-instalar').innerHTML = pasos.map(p => `<li>${p}</li>`).join('');
   $('#d-instalar').showModal();
 }
