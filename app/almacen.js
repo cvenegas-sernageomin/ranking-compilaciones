@@ -21,6 +21,7 @@ export const yo = () => (conf().equipo && estado.yo) ? estado.yo : { rol: 'jefe'
 export const esJefe = () => yo().rol === 'jefe';
 export const puede = (pid) => esJefe() || (Array.isArray(yo().pids) && yo().pids.includes(pid));
 
+const ESPERA_MS = 15000;
 async function llamar(metodo, ruta, cuerpo) {
   const c = conf();
   if (!c.equipo) throw Object.assign(new Error('sin código de equipo'), { local: true });
@@ -28,6 +29,7 @@ async function llamar(metodo, ruta, cuerpo) {
     method: metodo,
     headers: { 'content-type': 'application/json', 'X-Equipo': c.equipo, 'X-Autor': c.autor || '' },
     body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+    signal: AbortSignal.timeout(ESPERA_MS),          // si el servidor no responde, cuenta como «sin conexión»
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status });
@@ -35,18 +37,24 @@ async function llamar(metodo, ruta, cuerpo) {
 }
 
 /** Trae el estado del servidor (y antes vacía la cola de cambios hechos sin conexión). */
-export async function sincronizar() {
+let enCurso = null;                                  // una a la vez: dos vaciados simultáneos repetirían o perderían cambios
+export const sincronizar = () => (enCurso ??= sincronizarYa().finally(() => { enCurso = null; }));
+async function sincronizarYa() {
   const c = conf();
   if (!c.equipo) { delete estado.yo; return { modo: 'local' }; }
   const cola = leer(K_COLA, []);
   const quedan = [];
+  let rechazados = 0;
   for (const op of cola) {
-    try { await llamar(op.m, op.r, op.b); } catch (e) { if (!e.status || e.status >= 500) quedan.push(op); }
+    try { await llamar(op.m, op.r, op.b); } catch (e) {
+      // 401 = el código no sirve (mal escrito o revocado): los cambios esperan un código válido, no se botan
+      if (!e.status || e.status >= 500 || e.status === 401) quedan.push(op); else rechazados++;
+    }
   }
-  guardar(K_COLA, quedan);
+  guardar(K_COLA, [...quedan, ...leer(K_COLA, []).slice(cola.length)]);   // + lo que se encoló mientras tanto
   estado = { ...vacio(), ...await llamar('GET', '/v1/estado') };
   guardar(K_ESTADO, estado);
-  return { modo: 'equipo', pendientes: quedan.length };
+  return { modo: 'equipo', pendientes: quedan.length, rechazados };
 }
 
 // Aplica el cambio localmente al tiro y lo manda (o lo encola si no hay red).

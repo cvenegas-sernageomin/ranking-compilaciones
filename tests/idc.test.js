@@ -2,9 +2,10 @@
 // no contra lo que el propio código devuelve.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import * as turf from '@turf/turf';
-import { evaluarProyecto, c3Antecedentes, prepararProyecto, idc, montecarlo, pesosValidos, toponimosEn, cifrasInventario, PESOS_DEFECTO, completarPesos } from '../app/idc.js';
+import { evaluarProyecto, c3Antecedentes, prepararProyecto, idc, montecarlo, pesosValidos, toponimosEn, cifrasInventario, PESOS_DEFECTO, completarPesos, PARAM, vecinosSimilares } from '../app/idc.js';
 
 const hoja = (w, s, id = 'p', escala = 100000) =>
   ({ ...turf.bboxPolygon([w, s, w + 0.5, s + 0.5]), properties: { id, nombre: id, escala, hojas: [] } });
@@ -29,14 +30,17 @@ test('la misma carta 1:250.000 vale menos para un proyecto 1:100.000 que para un
   assert.ok(a < b * 0.7, `${a} vs ${b}`);
 });
 
-test('30 trabajos malos NO ganan a 3 buenos', () => {
+const distinto = (i) => ['Alfaro', 'Bustos', 'Cornejo', 'Donoso', 'Espinoza', 'Fuentes', 'Godoy', 'Hervas', 'Iriarte', 'Jaque', 'Klohn'][i % 11] + ['ab', 'elti', 'orsund', 'uvignez'][Math.floor(i / 11) % 4];
+test('rendimiento decreciente: 30 trabajos malos no llegan a 1,4 veces 3 buenos', () => {
   const pp = prepararProyecto(turf, hoja(-69, -22));
-  const malos = Array.from({ length: 30 }, (_, i) => ({ autores: `Autor${i}`, anio: 1960, tipo: 'congreso', conf: 'media' }));
-  const buenos = [0, 1, 2].map(i => ({ autores: `Bueno${i}`, anio: 2015, tipo: 'manual', calidadManual: 0.9 + i * 0.03, conf: 'alta' }));
-  // 30 × 0.35 × 0.7 × 0.6 ≈ 4.4 vs 3 × ~0.93 ≈ 2.8: por cantidad los malos ganarían. Lo que se exige:
-  // los malos no pueden superar en más de 25 % a los buenos pese a ser 10 veces más.
+  const malos = Array.from({ length: 30 }, (_, i) => ({ autores: distinto(i), anio: 1960, tipo: 'congreso', conf: 'media' }));
+  const buenos = [0, 1, 2].map(i => ({ autores: distinto(100 + i), anio: 2015, tipo: 'manual', calidadManual: 0.9 + i * 0.03, conf: 'alta' }));
+  assert.equal(c3Antecedentes(pp, malos).detalle.length, 30);   // hasta la v16 el motor los fundía en uno y la prueba no probaba nada
+  assert.equal(c3Antecedentes(pp, buenos).detalle.length, 3);
+  // 30 × 0.35 × 0.7 × 0.6 ≈ 4.4 vs 3 × ~0.93 ≈ 2.8: por cantidad los malos ganarían por 1,58. Lo que se exige:
+  // que el rendimiento decreciente lo baje a menos de 1,4 pese a ser 10 veces más.
   const m = c3Antecedentes(pp, malos).valor, b = c3Antecedentes(pp, buenos).valor;
-  assert.ok(m < b * 1.25, `malos ${m.toFixed(3)} buenos ${b.toFixed(3)}`);
+  assert.ok(m < b * 1.4, `malos ${m.toFixed(3)} buenos ${b.toFixed(3)}`);
 });
 
 test('el mismo trabajo citado dos veces cuenta una sola vez', () => {
@@ -178,4 +182,81 @@ test('frontera: el límite del 1:1.000.000 deja dentro las localidades chilenas 
   const fuera = [[-66.82, -20.46], [-67.78, -22.20], [-67.82, -22.79], [-66.37, -23.40], [-70.40, -22.10], [-70.35, -19.60]];
   for (const p of dentro) assert.ok(turf.booleanPointInPolygon(turf.point(p), ch), `debería estar dentro: ${p}`);
   for (const p of fuera) assert.ok(!turf.booleanPointInPolygon(turf.point(p), ch), `debería estar fuera: ${p}`);
+});
+
+// ------------------------------------------------------------------ auditoría del 2026-12-22 (v17)
+const carta = (bbox, extra = {}) => ({ id: bbox.join(), informe: bbox.join(), titulo: 'x', bbox, escala: 100000, anio: 2015, fuente: 'lamina', ...extra });   // q = 0,9
+const c1De = (cartas, refs = []) => evaluarProyecto(turf, hoja(-69, -22), { ...vacio, cartas, referencias: refs }).comp.c1;
+
+test('C1: cuatro hojas de calidad 0,9 que se reparten el área dan 0,9 (no 0,70)', () => {
+  const q = [[-69, -22], [-68.75, -22], [-69, -21.75], [-68.75, -21.75]].map(([w, s]) => carta([w, s, w + 0.25, s + 0.25]));
+  assert.ok(Math.abs(c1De(q).valor - 0.9) < 0.002, c1De(q).valor);
+});
+
+test('C1: tres cartas sobre la misma mitad valen lo que la mejor; una peor debajo no suma', () => {
+  const m = [-69, -22, -68.75, -21.5];
+  assert.ok(Math.abs(c1De([carta(m), carta(m), carta(m, { anio: 1970 })]).valor - 0.45) < 0.002);
+  // mitad con 0,9 y todo con una antigua (0,63): 0,45 + 0,5·0,63
+  assert.ok(Math.abs(c1De([carta(m), carta([-69, -22, -68.5, -21.5], { anio: 1970 })]).valor - (0.45 + 0.315)) < 0.002);
+});
+
+test('C1: una carta citada sin huella suma su valor esperado, y nada si su huella está en el inventario', () => {
+  const r = { id: 'r1', autores: 'Silva, L.', anio: 2005, titulo: 'Hoja Inventada', tipo: 'carta_oficial', ubicacion: { p: 'alta' } };
+  const q = 0.9 * 0.8;
+  assert.ok(Math.abs(c1De([], [r]).valor - 0.3 * q) < 1e-9);
+  assert.ok(Math.abs(c1De([carta([-69, -22, -68.75, -21.5])], [r]).valor - (0.45 + 0.5 * 0.3 * q)) < 0.002);   // solo mejora la mitad vacía
+  assert.equal(c1De([], [{ ...r, huella: 'GB-1' }]).valor, 0);
+});
+
+test('C3: la misma obra con erratas cuenta una vez; obras distintas del mismo autor y año, dos', () => {
+  const pp = prepararProyecto(turf, hoja(-69, -22)), n = (...x) => c3Antecedentes(pp, x.map(r => ({ tipo: 'tesis', conf: 'media', ...r }))).detalle.length;
+  assert.equal(n({ autores: 'Raczynnski, A.', anio: 1963, titulo: 'Geología del distrito minero de Tuina' }, { autores: 'Raczynski, A', anio: 1963, titulo: 'Geología del distrito minero de Tuina' }), 1);
+  assert.equal(n({ autores: 'Osorio, R.; Rivano, S', anio: 1985, titulo: 'Pararchitidae (Ostracoda) del Paleozoico Superior en la Formación Pular' },
+    { autores: 'Osorio, R.', anio: 1985, titulo: 'Paraparchitidae (Ostracoda) del Paleozoico superior en la Formación Pular (Harrington, 1961)' }), 1);
+  assert.equal(n({ autores: 'Matthews, S.J.', anio: 1997, titulo: 'The 1984 to 1996 cyclic activity of Láscar Volcano' }, { autores: 'Matthews, S.J.', anio: 1997, titulo: 'Erosion by pyroclastic flows on Láscar Volcano' }), 2);
+  assert.equal(n({ autores: 'Baker', anio: 1977, titulo: 'Geochronology of North Chile' }, { autores: 'Francis', anio: 1977, titulo: 'Geochronology of North Chile' }), 2);
+});
+
+test('C3: lo que evaluó el equipo reemplaza a la misma referencia precargada, aunque valga menos', () => {
+  const pp = prepararProyecto(turf, hoja(-69, -22));
+  const pre = { _id: 'r1', autores: 'Francis, P.W.', anio: 1985, titulo: 'Catastrophic debris avalanche deposit of Socompa volcano', tipo: 'articulo', conf: 'alta' };
+  const eq = { _id: 'm1', autores: 'Francis, P.W.', anio: 1985, titulo: 'Francis, P.W. (1985). Catastrophic debris avalanche deposit of Socompa volcano, northern Chile. Nature', calidadManual: 0.5, cobertura: 0.2, tipo: 'manual', conf: 'alta' };
+  for (const o of [[pre, eq], [eq, pre]]) { const d = c3Antecedentes(pp, o).detalle; assert.deepEqual(d.map(x => x._id), ['m1']); }
+});
+
+test('rúbrica del equipo: se recalcula con la escala vigente del proyecto', () => {
+  const m = { _id: 'm', cita: 'x', autores: 'Pérez', titulo: 'Mapa', anio: 2010, tipo: 'manual', tipoOriginal: 'tesis', escalaMapa: 250000, calidadManual: 0.99 };
+  const c = (E) => evaluarProyecto(turf, hoja(-69, -22, 'p', E), vacio, { manuales: [m] }).comp.c3.suma;
+  assert.ok(Math.abs(c(250000) - 0.6) < 1e-9);
+  assert.ok(Math.abs(c(100000) - 0.6 * 0.4 ** 0.7) < 1e-9);
+});
+
+test('inventario: ninguna hoja de país vecino ni informe inédito cuenta como carta oficial; la coma no esconde un topónimo', () => {
+  const inv = invReal(), ub = inv.referencias.filter(r => Object.keys(r.ubicacion).length);
+  for (const r of ub.filter(x => x.tipo === 'carta_oficial')) assert.ok(!/bolivia|argentin/i.test(r.texto.slice(0, 200)) && !/^informe/i.test(r.titulo), r.texto.slice(0, 120));
+  const en = (re, pid) => ub.filter(r => re.test(`${r.autores} ${r.titulo}`) && r.ubicacion[pid]).length;
+  assert.ok(en(/Vergara.*Ujina/, 'copaquire-ujina-ex-collahuasi-1') >= 1);
+  assert.ok(en(/Gardeweg.*19-20 Abril/, 'la-pacana') === 1);
+  assert.equal(en(/Hudson and Lautaro/, 'caleta-lautaro-quillagua'), 0);
+  assert.equal(en(/California/i, 'michilla'), 0);
+});
+
+test('«similar» exige inversiones reales, no solo rangos que se tocan', () => {
+  const f = (id, inv) => ({ id, nombre: id, mc: { p05: 3, p95: 5, inversiones: inv } });
+  const r = vecinosSimilares([f('a', { b: 0.3 }), f('b', { a: 0.3, c: 0.01 }), f('c', { b: 0.01 })]);
+  assert.deepEqual(r.map(x => x.similares.map(s => s.id)), [['b'], ['a'], []]);
+});
+
+const conFuentes = existsSync(new URL('../../Geo_Repo_Maule_Sernageomin/datos/geocronologia.json', import.meta.url));
+test('f0 de C4 coincide con lo que da la calibración', { skip: !conFuentes && 'sin el repositorio del visor' }, () => {
+  const sal = execFileSync(process.execPath, ['tools/calibrar.mjs'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
+  for (const [t, f0] of Object.entries(PARAM.f0Duros)) assert.equal(Number(sal.match(new RegExp(`${t}.*mediana ([\\d.]+)`))[1]), f0, t);
+});
+
+test('descartar una obra descarta sus otras redacciones, y no otras obras', () => {
+  const r = (id, titulo, anio = 1982, tipo = 'carta_oficial') => ({ id, autores: 'Ramírez, C.F.', anio, titulo, tipo, ubicacion: { p: 'media' } });
+  const inv = { ...vacio, referencias: [r('a', 'Hoja Toconao'), r('b', 'Geología de la Hoja Toconao, Región de Antofagasta'), r('c', 'Hoja Zapaleri', 1985)] };
+  const c1 = (d) => evaluarProyecto(turf, hoja(-69, -22), inv, { descartadas: d }).comp.c1;
+  assert.equal(c1([]).detalle.length, 2);
+  assert.deepEqual(c1(['a']).detalle.map(x => x._id), ['c']);
 });

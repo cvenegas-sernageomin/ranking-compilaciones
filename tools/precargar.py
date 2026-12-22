@@ -21,6 +21,7 @@ import unicodedata
 import urllib.parse
 import urllib.request
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import pymupdf
@@ -305,12 +306,36 @@ GENERICOS = {"cerro", "cerros", "quebrada", "qda", "volcan", "salar", "pampa", "
              "laguna", "lagunas", "cuevas", "cueva", "vertiente", "vertientes", "salitrera", "salitre", "caliche",
              "corral", "corrales", "mesa", "mesada", "tambo", "tambillo", "ojos", "ojo", "chimenea", "volcanes",
              "portada", "ventana", "cobre", "plata", "fortuna", "porvenir", "carolina", "orientales", "occidental",
-             "yacimiento", "yacimientos", "rocas", "vicuna", "vicunas", "canas", "rinconada", "estacion"}
+             "yacimiento", "yacimientos", "rocas", "vicuna", "vicunas", "canas", "rinconada", "estacion",
+             # revision una a una de las referencias ubicadas (2026-12-22): ninguna coincidencia era del area
+             "abril", "chilena", "monos", "francisco", "martin", "california", "rincon", "romero", "marmol", "carlos",
+             "oriente", "mirador", "negras", "grandes", "penas", "pinto", "tetas"}
 
 
 # Toponimos del area que tienen un homonimo famoso en otra region (dan falsos positivos en titulos).
 AMBIGUOS = {"salvador", "rio salvador", "potrerillos", "copiapo", "domeyko", "vallenar", "chanaral", "taltal",
-            "mejillones", "escondida", "tamarugal", "calama", "atacama", "loa", "cerrillos", "hornitos", "inca"}
+            "mejillones", "escondida", "tamarugal", "calama", "atacama", "loa", "cerrillos", "hornitos", "inca",
+            # idem, 2026-12-22: el lugar conocido por ese nombre esta fuera del proyecto
+            "apacheta",     # volcan Apacheta-Aguilucho (21,8 S), al sur de Ollague
+            "lagunillas",   # pampa Lagunillas (Iquique) y Manazo-Lagunillas (Peru)
+            "lautaro",      # volcan Lautaro (Patagonia); la caleta sigue como "caleta lautaro"
+            "catalina", "ballena",      # sierra de Varas / cordillera de Domeyko (23,7-25 S), no Pisagua
+            "pintados", "bellavista",   # salar de Pintados-Bellavista (20,5-20,9 S)
+            "pingo",        # cordon de Lila y cerro del Pingo
+            "llamara",      # salar de Llamara (21,1-21,4 S; 69,6 O)
+            "poruna",       # volcan La Poruna (21,9 S)
+            "hospicio"}     # Alto Hospicio (20,3 S)
+
+# Referencias cuyo titulo nombra un toponimo del area pero que no la tratan (leidas una a una, 2026-12-22).
+NO_UBICAR = {
+    "r58711": "Carta Guatacondo (20,5-21 S; 69-69,5 O): colinda con dos proyectos, no esta dentro de ninguno",
+    "r4badd": "Paleozoico de la sierra de Almeida, al oeste de Monturaqui: fuera del area",
+    "r8f5dc": "Paleozoico de la sierra de Almeida, al oeste de Monturaqui: fuera del area",
+    "re6324": "complejo de domos Chascon-Runtu Jarita, Bolivia",
+    "rc8648": "historia del puerto de Cobija, no es un trabajo geologico",
+    "r1db25": "cuadrangulo Chitigua y parte occidental de Cerro Palpana, al sur del area",
+    "r7de66": "cuadrangulo Chitigua y parte occidental de Cerro Palpana, al sur del area",
+}
 
 
 def claves_topo(nombres):
@@ -342,9 +367,25 @@ def pdf_de(informe):
     return p if p.exists() else None
 
 
+# Inicio de otra referencia pegada a la anterior: ". Apellido, N." con un anio poco despues.
+OTRA_ENT = re.compile(r"(?<=[.\)\]])\s+(?:\(\*\)\s*)?(?=[A-ZÁÉÍÓÚÑŠŽ][\w'’\-]+(?:\s[A-ZÁÉÍÓÚÑ][\w'’\-]+)?,\s*[A-Z]\.[^()]{0,250}?\b(?:1[89]\d\d|20[0-3]\d)\b)")
+EXTRANJERO = re.compile(r"bolivia|sergeomin|argentin|segemar|la paz\b|buenos aires|ingemmet|peru\b")
+
+
+def sin_cola(e, desde):
+    """Texto de la entrada sin las referencias siguientes que la extraccion dejo pegadas (solo para clasificarla)."""
+    m = OTRA_ENT.search(e, desde)
+    return e[:m.start()] if m else e
+
+
 def tipo_ref(t):
     tl = norm(t)
-    if re.search(r"carta geologica de chile|mapas geologicos|hoja .* escala|serie geologia basica", tl):
+    # hojas y mapas de los servicios de paises vecinos: antecedente (C3), nunca cobertura oficial chilena (C1)
+    if EXTRANJERO.search(tl) and re.search(r"\bhojas? |mapas? tematic|carta geologica de bolivia", tl):
+        return "informe"
+    if re.search(r"inedito|unpublished", tl) and re.search(r"\binforme", tl):
+        return "informe"
+    if re.search(r"carta geol(ogica|\.) de chile|carta\.? geol\. chile|mapas geologicos|\bhojas? .* escala|serie geologia basica", tl):
         return "carta_oficial"
     if re.search(r"memoria (de )?titulo|tesis|thesis|dissertation|magister|doctoral|ph\.? ?d", tl):
         return "tesis"
@@ -398,11 +439,11 @@ def referencias_pdf(pdf):
         resto = e[a.end():].lstrip(" .,):-")
         titulo = re.split(r"(?<=[a-záéíóúñ\)])\.\s", resto, maxsplit=1)[0][:300]
         out.append({"autores": autores[:200], "anio": int(a.group(1)), "titulo": titulo, "texto": e[:600],
-                    "tipo": tipo_ref(e)})
+                    "tipo": tipo_ref(sin_cola(e, a.end()))})
     return out
 
 
-LAT = re.compile(r"(\d{2})\s*°\s*(?:(\d{1,2})\s*['’´]\s*)?(?:S|lat)?\s*(?:-|–|a|y|al?)\s*(\d{2})\s*°\s*(?:(\d{1,2})\s*['’´])?", re.I)
+LAT = re.compile(r"(\d{2})\s*°\s*(?:(\d{1,2})\s*['’´]\s*)?(?:S\b|lat)?\s*(?:-|–|a|y|al?)\s*(\d{2})\s*°\s*(?:(\d{1,2})\s*['’´])?", re.I)
 
 
 def latitudes_citadas(t):
@@ -414,6 +455,28 @@ def latitudes_citadas(t):
     b = int(m.group(3)) + int(m.group(4) or 0) / 60
     a, b = sorted((a, b))
     return (a, b) if 17 <= a <= 56 and 17 <= b <= 56 and b - a <= 3 else None
+
+
+def texto_topo(s):
+    """Titulo en minusculas, sin tildes y con la puntuacion como espacio: 'Volcan Lascar, Chile' contiene ' lascar '.
+    (Hasta la v16 la coma o el punto pegados al nombre hacian perder la referencia.) Igual que textoTopo() en idc.js."""
+    return " " + re.sub(r"[^a-z0-9]+", " ", norm(s)).strip() + " "
+
+
+DISTINTIVA = {"carta", "cartas", "hoja", "hojas", "geologia", "geologica", "region", "escala", "mapa", "area", "provincia", "chile",
+              "antofagasta", "tarapaca", "atacama", "regiones", "cerro", "salar", "sierra"}
+
+
+def carta_con_huella(r, cartas):
+    """La carta oficial citada, ¿es una de las que ya tienen huella (en cualquier parte del pais)? Mismo anio +-1 y
+    todas las palabras distintivas de su titulo, o al menos dos, en comun."""
+    pal = {w for w in re.findall(r"[a-z]{5,}", texto_topo(r["titulo"]))} - DISTINTIVA
+    for c in cartas:
+        pc = {w for w in re.findall(r"[a-z]{5,}", texto_topo(c.get("titulo") or ""))} - DISTINTIVA
+        com = pal & pc
+        if com and abs((c.get("anio") or 0) - r["anio"]) <= 1 and (len(com) >= 2 or com == pal or com == pc):
+            return c["informe"] or c["id"]
+    return None
 
 
 def primer_apellido(autores):
@@ -452,13 +515,11 @@ def main():
 
     print("4. Referencias de los PDF de cartas del entorno")
     refs = {}
-    for c in cartas:
-        if not box(*c["bbox"]).intersects(zona):
-            continue
-        pdf = pdf_de(c["informe"])
-        if not pdf:
-            continue
-        lista = referencias_pdf(pdf)
+    tareas = [(c, pdf_de(c["informe"])) for c in cartas if box(*c["bbox"]).intersects(zona)]
+    tareas = [(c, pdf) for c, pdf in tareas if pdf]
+    with ProcessPoolExecutor(max_workers=3) as ex:      # el orden de map() es el de las tareas: resultado reproducible
+        listas = list(ex.map(referencias_pdf, [pdf for _, pdf in tareas]))
+    for (c, pdf), lista in zip(tareas, listas):
         print(f"  {c['informe']:<12} {pdf.name}: {len(lista)} referencias")
         for r in lista:
             k = clave_ref(r)
@@ -508,8 +569,11 @@ def main():
     print("7. Ubicar referencias por toponimo del titulo (o latitud citada)")
     lat_rango = {pid: (g.bounds[1], g.bounds[3]) for pid, g in geoms.items()}
     ubicadas = 0
-    for r in refs.values():
-        t = " " + norm(r["titulo"] or r["texto"]) + " "
+    for k, r in refs.items():
+        # id estable: no cambia al regenerar (los descartes del equipo apuntan a el)
+        r["id"] = "r" + hashlib.sha1(k.encode("utf-8")).hexdigest()[:12]
+        # un dato puntual no tiene titulo: su texto es el autor (el apellido "Romero" no es un toponimo)
+        t = "" if r["tipo"] == "dato_puntual" else texto_topo(r["titulo"] or r["texto"])
         lats = latitudes_citadas(r["titulo"] or r["texto"])
         r["ubicacion"] = {}
         for pid, claves in topo.items():
@@ -524,13 +588,17 @@ def main():
             for pid, g in geoms.items():
                 if any(Point(x, y).within(g) for x, y in r["puntos"]):
                     r["ubicacion"][pid] = "alta"
+        if any(r["id"].startswith(x) for x in NO_UBICAR):
+            r["ubicacion"] = {}
+        if r["tipo"] == "carta_oficial" and r["ubicacion"]:
+            h = carta_con_huella(r, cartas)
+            if h:
+                r["huella"] = h     # C1 usa la huella real de esa carta, no la cobertura supuesta de una citada
+        r.pop("puntos", None)
         r["proyectos"] = sorted(r["ubicacion"])
         ubicadas += bool(r["proyectos"])
     print(f"  {ubicadas} de {len(refs)} referencias ubicadas en algun proyecto")
 
-    for k, r in refs.items():  # id estable: no cambia al regenerar (los descartes del equipo apuntan a el)
-        r["id"] = "r" + hashlib.sha1(k.encode("utf-8")).hexdigest()[:12]
-        r.pop("puntos", None)
     inv = {
         "generado": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "fuentes": {"manifest": str(MANIFEST), "visor": str(VISOR), "pdfs": str(PDFS), "andean": str(ANDEAN),

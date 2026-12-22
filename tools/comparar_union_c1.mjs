@@ -1,5 +1,6 @@
 // A5 de la auditoría: ¿cuánto se aleja la combinación 1 − Π(1 − cobertura_i) de C1 de la superficie realmente
 // cubierta (unión geométrica de las huellas dentro del proyecto)? Solo cartas con huella; sin calidad (q = 1).
+// Histórico: esa combinación se usó hasta la v16; desde la v17 C1 es la mejor calidad en cada punto (mejorCalidad en idc.js).
 // Uso: node tools/comparar_union_c1.mjs
 import { readFileSync } from 'node:fs';
 import * as turf from '@turf/turf';

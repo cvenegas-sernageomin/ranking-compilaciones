@@ -47,3 +47,27 @@ test('200: el cambio queda y se avisa «guardado»', async () => {
   assert.ok(A.actual().descartes.some(d => d.ref === 'r123'));
   assert.deepEqual(eventos, ['pendiente', 'guardado']);
 });
+
+test('código incorrecto (401) al reconectar: los cambios en cola no se pierden; un 403 sí sale y se avisa', async () => {
+  const op = (r) => ({ m: 'PUT', r, b: {} });
+  mem.set('rankcomp.cola', JSON.stringify([op('/v1/a')]));
+  respuesta = { status: 401, body: {} };
+  await A.sincronizar();
+  assert.equal(JSON.parse(mem.get('rankcomp.cola')).length, 1);
+  respuesta = { status: 403, body: {} };
+  const r = await A.sincronizar();
+  assert.equal(JSON.parse(mem.get('rankcomp.cola')).length, 0);
+  assert.equal(r.rechazados, 1);
+});
+
+test('lo que se encola mientras se vacía la cola se conserva', async () => {
+  mem.set('rankcomp.cola', JSON.stringify([{ m: 'PUT', r: '/v1/a', b: {} }]));
+  respuesta = { status: 200, body: {} };
+  const original = globalThis.fetch;
+  globalThis.fetch = async (u, o) => {
+    if (o.method === 'PUT') mem.set('rankcomp.cola', JSON.stringify([...JSON.parse(mem.get('rankcomp.cola')), { m: 'PUT', r: '/v1/b', b: {} }]));
+    return original(u, o);
+  };
+  await A.sincronizar(); globalThis.fetch = original;
+  assert.deepEqual(JSON.parse(mem.get('rankcomp.cola')).map(o => o.r), ['/v1/b']);
+});
