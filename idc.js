@@ -19,10 +19,11 @@ export const PARAM = {
   saturacion: 4,                                        // x0 para una hoja de 30'x30' (≈2.860 km²)
   hojaRefKm2: 2860,
   // C4: datos duros (fracción de celdas de 1 cm a la escala del proyecto con al menos un dato).
-  // f0 = mediana de esa fracción en 84 cartas GB 1:100.000 publicadas (tools/calibrar.mjs, 2026-11-27):
+  // f0 = mediana de esa fracción en 84 cartas GB 1:100.000 publicadas (tools/calibrar.mjs, 2026-12-22;
+  // en dataciones, ponderada por método igual que el dato):
   // un área con tanto dato como una carta publicada típica obtiene 1 − e⁻¹ ≈ 0,63 en ese tipo.
   pesoDuros: { geocronologia: 0.45, estructuras: 0.25, fosiles: 0.2, yacimientos: 0.1 },
-  f0Duros: { geocronologia: 0.0125, estructuras: 0.025, fosiles: 0.002, yacimientos: 0.007 },
+  f0Duros: { geocronologia: 0.0094, estructuras: 0.025, fosiles: 0.0012, yacimientos: 0.0071 },
   metodo: { 'U-Pb': 1, 'Ar-Ar': 1, 'Re-Os': 0.9, '14C': 0.8, 'K-Ar': 0.7, 'Rb-Sr': 0.6, 'Sm-Nd': 0.6, 'Trazas de fisión': 0.6 },
   metodoOtro: 0.4,
   bonoGeofisica: 0.05,
@@ -43,7 +44,7 @@ export function calidadRubrica(r, E, P = PARAM) {
 }
 
 export const PESOS_DEFECTO = { c1: 0.30, c2: 0.15, c3: 0.25, c4: 0.30, c5: 0.5, c6: 0.15 };
-/** Pesos guardados antes de C6 (perfiles, rankings congelados) no lo traen: valen 0 y reproducen su IDC. */
+/** Pesos guardados antes de C6 (perfiles, versiones de referencia) no lo traen: valen 0 y reproducen su IDC. */
 export const completarPesos = (w) => (w && typeof w === 'object' ? { ...w, c6: w.c6 ?? 0 } : w);
 
 const factorEdad = (anio, P) => {
@@ -60,8 +61,36 @@ export function calidadCarta(c, E, P = PARAM) {
   return factorEscala(c.escala, E, P) * factorEdad(c.anio, P) * (c.fuente === 'gdb' || c.tieneGdb ? 1 : P.sinGdb);
 }
 
-// 1 − Π(1 − x_i): cobertura combinada sin pasar de 1 (dos cartas encima no suman 200 %)
-const unionProb = (xs) => 1 - xs.reduce((p, x) => p * (1 - Math.min(1, Math.max(0, x))), 1);
+/** Mejor calidad disponible en cada punto, promediada en el área (exacta, con las huellas).
+ *  det = [{bbox, q}]: se recorre de mayor a menor calidad y cada carta aporta solo donde no había otra mejor.
+ *  Devuelve los trozos [{f: fracción del área, q}] y deja en cada carta su `aporte` real. Hasta la v16 se usaba
+ *  1 − Π(1 − cobertura·q), que subestima cartas que se reparten el área y sobrestima las que se superponen. */
+export function mejorCalidad(turf, area, det) {
+  const total = turf.area(area), trozos = [];
+  let resto = area;
+  for (const d of [...det].sort((a, b) => b.q - a.q)) {
+    d.aporte = 0;
+    if (!resto) continue;
+    const bp = bboxPoly(turf, d.bbox), a = interArea(turf, resto, bp);
+    if (a <= 0) continue;
+    trozos.push({ f: a / total, q: d.q }); d.aporte = a / total * d.q;
+    resto = turf.difference(turf.featureCollection([resto, bp]));
+  }
+  return trozos;
+}
+/** Suma una carta sin huella: cubre una fracción `cov` del área en una posición desconocida, así que se toma el
+ *  valor esperado (en cada trozo, la fracción cov mejora solo si la carta es mejor que lo que ya había). */
+function sumarSinHuella(trozos, cov, q) {
+  const libre = Math.max(0, 1 - trozos.reduce((s, t) => s + t.f, 0));
+  const todos = [...trozos, { f: libre, q: 0 }];
+  const gana = todos.reduce((s, t) => s + t.f * cov * Math.max(0, q - t.q), 0);
+  trozos.length = 0;
+  for (const t of todos) if (t.f > 0) {
+    if (q > t.q) trozos.push({ f: t.f * cov, q }, { f: t.f * (1 - cov), q: t.q }); else trozos.push(t);
+  }
+  return gana;
+}
+const promedio = (trozos) => Math.min(1, trozos.reduce((s, t) => s + t.f * t.q, 0));
 
 function bboxPoly(turf, b) { return turf.bboxPolygon(b); }
 const solapanBbox = (p, q) => p[0] <= q[2] && q[0] <= p[2] && p[1] <= q[3] && q[1] <= p[3];
@@ -102,22 +131,26 @@ export function c1Cobertura(turf, pp, cartas, refsCartaOficial, P = PARAM) {
     if (a <= 0) continue;
     const cov = a / pp.areaM2, q = calidadCarta(c, pp.E, P);
     if (cov < 0.005) continue;
-    det.push({ id: c.informe || c.id, titulo: c.titulo, escala: c.escala, anio: c.anio, cobertura: cov, calidad: q, aporte: cov * q });
+    det.push({ id: c.informe || c.id, titulo: c.titulo, autor: c.autor, escala: c.escala, anio: c.anio, cobertura: cov, calidad: q, q, bbox: c.bbox });
   }
+  const trozos = mejorCalidad(turf, pp.feat, det);
   // Cartas oficiales citadas en referencias ubicadas en el proyecto pero sin huella georreferenciada.
   // No se cuentan si son la misma carta que ya entró por su huella (mismo año ±1 y una palabra
   // distintiva del título en común), ni dos veces la misma cita (1980 y 1981 de la misma hoja).
-  const conHuella = det.map(d => ({ anio: d.anio, pal: palabras(d.titulo) }));
+  const conHuella = det.map(d => ({ anio: d.anio, autor: d.autor, pal: palabras(d.titulo) }));
   const yaCitadas = [];
   for (const r of refsCartaOficial) {
+    if (r.huella) continue;                       // su huella está en el inventario: ya entró, o no toca el área
     const pal = palabras(r.titulo);
-    const igual = (o) => Math.abs((o.anio || 0) - r.anio) <= 1 && [...pal].some(w => o.pal.has(w));
+    const igual = (o) => Math.abs((o.anio || 0) - r.anio) <= 1 && mismoAutor(o.autor, r.autores) && [...pal].some(w => o.pal.has(w));
     if (conHuella.some(igual) || yaCitadas.some(igual)) continue;
-    yaCitadas.push({ anio: r.anio, pal });
+    yaCitadas.push({ anio: r.anio, autor: r.autores, pal });
     const q = factorEdad(r.anio, P) * P.sinGdb * P.escalaDesconocida * (P.confianza[r.conf] ?? 0.6);
-    det.push({ id: `${r.autores} (${r.anio})`, titulo: r.titulo, anio: r.anio, citada: true, cobertura: P.coberturaCitada, calidad: q, aporte: P.coberturaCitada * q });
+    det.push({ id: `${r.autores} (${r.anio})`, _id: r._id, titulo: r.titulo, autor: r.autores, anio: r.anio, citada: true, cobertura: P.coberturaCitada, calidad: q,
+      aporte: sumarSinHuella(trozos, P.coberturaCitada, q) });
   }
-  return { valor: unionProb(det.map(d => d.aporte)), detalle: det.sort((a, b) => b.aporte - a.aporte) };
+  for (const d of det) { delete d.bbox; delete d.q; }
+  return { valor: promedio(trozos), detalle: det.sort((a, b) => b.aporte - a.aporte) };
 }
 
 export function c2Entorno(turf, pp, cartas, duros, extrap = 'media', P = PARAM) {
@@ -134,9 +167,10 @@ export function c2Entorno(turf, pp, cartas, duros, extrap = 'media', P = PARAM) 
     const decae = Math.exp(-dKm / (2 * pp.anchoKm));
     const cov = a / aAnillo, q = calidadCarta(c, pp.E, P);
     if (cov < 0.005) continue;
-    det.push({ id: c.informe || c.id, titulo: c.titulo, escala: c.escala, anio: c.anio, cobertura: cov, calidad: q, decae, aporte: cov * q * decae });
+    det.push({ id: c.informe || c.id, titulo: c.titulo, escala: c.escala, anio: c.anio, cobertura: cov, calidad: q, decae, q: q * decae, bbox: c.bbox });
   }
-  const cartasV = unionProb(det.map(d => d.aporte));
+  const cartasV = promedio(mejorCalidad(turf, pp.anillo, det));
+  for (const d of det) { delete d.bbox; delete d.q; }
   // datos duros del anillo: en áreas sin carta moderna los datos se acumulan justo en el borde
   const dur = coberturaDuros(turf, pp.grillaAnillo, duros, P);
   const k = P.extrapolabilidad[extrap] ?? P.extrapolabilidad.media;
@@ -144,17 +178,58 @@ export function c2Entorno(turf, pp, cartas, duros, extrap = 'media', P = PARAM) 
   return { valor, cartas: cartasV, duros: dur, extrapolabilidad: extrap, detalle: det.sort((a, b) => b.aporte - a.aporte) };
 }
 
-/** refs: referencias ya filtradas al proyecto (precargadas no descartadas + Andean + manuales). */
-export function c3Antecedentes(pp, refs, P = PARAM) {
-  const vistos = new Map();                      // dedupe por primer autor + año: se queda la mejor
+// ---- ¿son la misma obra? (los PDF escaneados traen erratas: «Raczynnski»/«Raczynski», «Pararchitidae»/«Paraparchitidae»)
+function distancia(a, b, max) {                   // Levenshtein; corta si supera `max`
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let f = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const g = [i];
+    for (let j = 1; j <= b.length; j++) g[j] = Math.min(f[j] + 1, g[j - 1] + 1, f[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    f = g;
+  }
+  return f[b.length];
+}
+const parecida = (a, b) => a === b || (Math.min(a.length, b.length) >= 5 && distancia(a, b, 2) <= (Math.min(a.length, b.length) >= 8 ? 2 : 1));
+// las cartas del manifest no traen autor: ahí deciden el año y el nombre de la hoja
+const mismoAutor = (a, b) => !primerAutor(a) || !primerAutor(b) || parecida(primerAutor(a), primerAutor(b));
+const fichas = (t) => [...new Set(textoTopo(t).match(/[a-z]{4,}/g) || [])];
+const primeras = (t, n = 12) => fichas(t).filter(w => !GEN.has(w)).slice(0, n);
+export function mismaObra(a, b) {
+  if (Number(a.anio) !== Number(b.anio)) return false;
+  if (!parecida(primerAutor(a.autores), primerAutor(b.autores))) return false;
+  if (!a.titulo && !b.titulo) return (a.texto || '') === (b.texto || '');
+  if (!a.titulo || !b.titulo) return false;
+  if (normTopo(a.titulo) === normTopo(b.titulo)) return true;
+  const quitar = new Set([primerAutor(a.autores), primerAutor(b.autores)]);
+  let [x, y] = [primeras(a.titulo, 40), primeras(b.titulo, 40)].map(l => l.filter(w => !quitar.has(w)));
+  if (x.length > y.length) [x, y] = [y, x];        // un antecedente del equipo trae la cita completa como título
+  if (x.length < 2) return false;
+  x = x.slice(0, 12);
+  return x.filter(w => y.some(v => parecida(w, v))).length / x.length >= 0.8;
+}
+/** ¿La referencia es una carta que ya contó en C1? Mismo primer autor, año ±1, habla de una hoja o carta y comparte el nombre. */
+const HOJA = /\b(hojas?|cartas?|cuadrangulos?)\b/;
+export function esCartaDeC1(r, cartasC1) {
+  if (!HOJA.test(textoTopo(r.titulo)) || r.tipo === 'tesis') return false;
+  const pal = [...palabras(r.titulo)];
+  return cartasC1.some(c => Math.abs((c.anio || 0) - r.anio) <= 1 && mismoAutor(c.autor, r.autores)
+    && [...palabras(c.titulo)].some(w => pal.some(v => parecida(w, v))));
+}
+
+/** refs: referencias ya filtradas al proyecto (precargadas no descartadas + Andean + manuales).
+ *  cartasC1: detalle de C1, para no contar dos veces la misma carta. */
+export function c3Antecedentes(pp, refs, P = PARAM, cartasC1 = []) {
+  const vistos = [];                             // una obra = una vez: manda la evaluada por el equipo; si no, la de mayor aporte
   for (const r of refs) {
+    if (r.calidadManual == null && esCartaDeC1(r, cartasC1)) continue;
     const base = r.calidadManual ?? (P.tipo[r.tipo] ?? P.tipo.otro);
     const q = base * (r.calidadManual != null ? 1 : factorEdad(r.anio, P)) * (P.confianza[r.conf] ?? 1) * (r.cobertura ?? 1);
-    const k = `${primerAutor(r.autores)}|${r.anio}|${(r.titulo || '').slice(0, 12).toLowerCase()}`;
-    const prev = vistos.get(k);
-    if (!prev || prev.aporte < q) vistos.set(k, { ...r, aporte: q });
+    const i = vistos.findIndex(v => mismaObra(v, r)), nuevo = { ...r, aporte: q };
+    if (i < 0) { vistos.push(nuevo); continue; }
+    const mandaA = vistos[i].calidadManual != null, mandaB = r.calidadManual != null;
+    if (mandaA === mandaB ? q > vistos[i].aporte : mandaB) vistos[i] = nuevo;
   }
-  const det = [...vistos.values()].sort((a, b) => b.aporte - a.aporte);
+  const det = vistos.sort((a, b) => b.aporte - a.aporte);
   const x = det.reduce((s, d) => s + d.aporte, 0);
   const x0 = P.saturacion * Math.sqrt(pp.areaM2 / 1e6 / P.hojaRefKm2);
   return { valor: 1 - Math.exp(-x / x0), suma: x, x0, detalle: det };
@@ -261,6 +336,17 @@ export function montecarlo(comps, w = PESOS_DEFECTO, n = 1000, amp = 0.3, semill
     inversiones: Object.fromEntries(Object.entries(invierte[id]).filter(([, c]) => c > 0).map(([o, c]) => [o, c / n])) }]));
 }
 
+/** Dos vecinos en el orden son «similares» si los sorteos de pesos los invierten en al menos el 5 % de los casos.
+ *  (Hasta la v16 bastaba que se cruzaran sus rangos: marcaba pares que no se invertían nunca.) filas: ordenadas, con .mc */
+export const UMBRAL_SIMILAR = 0.05;
+export function vecinosSimilares(filas) {
+  filas.forEach((f, i) => {
+    f.similares = [filas[i - 1], filas[i + 1]].filter(Boolean).map(o => ({ id: o.id, nombre: o.nombre, fraccion: f.mc.inversiones?.[o.id] ?? 0 }))
+      .filter(o => o.fraccion >= UMBRAL_SIMILAR);
+  });
+  return filas;
+}
+
 // Geofísica disponible solo si el proyecto tiene hojas y TODAS la tienen ([].every() es true: no sirve solo)
 export const tieneGeofisica = (feat) => {
   const h = feat.properties.hojas || [];
@@ -272,9 +358,14 @@ export function evaluarProyecto(turf, feat, inv, extra = {}, P = PARAM) {
   const pp = prepararProyecto(turf, feat, P, inv.chile?.features?.[0] || null);
   const pid = feat.properties.id;
   const descartadas = new Set(extra.descartadas || []);
+  // La lista muestra cada obra una vez, así que descartarla descarta también sus otras redacciones (la Hoja Toconao
+  // viene citada de cuatro formas: si no, al quitar una entraba la siguiente).
+  const fuera = inv.referencias.filter(r => descartadas.has(r.id) && r.titulo);
+  const copiaDescartada = (r) => fuera.some(d => mismaObra(d, r)
+    || (d.tipo === 'carta_oficial' && r.tipo === 'carta_oficial' && esCartaDeC1(r, [{ anio: d.anio, autor: d.autores, titulo: d.titulo }])));
   const refsP = inv.referencias
     .map((r, i) => ({ ...r, _id: r.id || `r${i}` }))     // id estable desde precargar.py
-    .filter(r => r.ubicacion?.[pid] && !descartadas.has(r._id))
+    .filter(r => r.ubicacion?.[pid] && !descartadas.has(r._id) && !copiaDescartada(r))
     .map(r => ({ ...r, conf: r.ubicacion[pid] }));
   // Andean Geology: los que tocan el proyecto, con la fracción de su huella que cae dentro
   const andean = [];
@@ -287,13 +378,16 @@ export function evaluarProyecto(turf, feat, inv, extra = {}, P = PARAM) {
     else { const ar = turf.area(g); cob = ar > 0 ? Math.min(1, interArea(turf, pp.feat, g) / ar) : 0; }
     if (cob > 0.05) andean.push({ ...a, _id: id, tipo: 'articulo', conf: a.confianza === 'alta' ? 'alta' : 'media', cobertura: cob });
   });
-  const manuales = (extra.manuales || []).map(m => ({ ...m, tipo: m.tipo || 'manual', conf: 'alta' }));
+  // La rúbrica se recalcula con la escala vigente del proyecto (antes quedaba fija la del día en que se agregó)
+  const manuales = (extra.manuales || []).map(m => ({ ...m, tipo: m.tipo || 'manual', conf: 'alta',
+    ...(m.tipoOriginal ? { calidadManual: calidadRubrica({ ...m, tipo: m.tipoOriginal }, pp.E, P) } : {}) }));
   const refsCarta = refsP.filter(r => r.tipo === 'carta_oficial');
   const otras = [...refsP.filter(r => r.tipo !== 'carta_oficial'), ...andean, ...manuales];
+  const c1 = c1Cobertura(turf, pp, inv.cartas, refsCarta, P);
   const comp = {
-    c1: c1Cobertura(turf, pp, inv.cartas, refsCarta, P),
+    c1,
     c2: c2Entorno(turf, pp, inv.cartas, inv.duros, extra.extrapolabilidad || 'media', P),
-    c3: c3Antecedentes(pp, otras, P),
+    c3: c3Antecedentes(pp, otras, P, c1.detalle),
     c4: c4Duros(turf, pp, inv.duros, extra.geofisica ?? tieneGeofisica(feat), P),
     c5: c5Conflictos(extra.conflictos || 0, P),
     c6: c6Depositos(pid, inv, extra),
@@ -304,9 +398,12 @@ export function evaluarProyecto(turf, feat, inv, extra = {}, P = PARAM) {
 // ------------------------------------------------------------------ evidencia y cifras del inventario
 /** Igual que norm() de tools/precargar.py: sin tildes, minúsculas, espacios simples. */
 export const normTopo = (s) => String(s ?? '').normalize('NFD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Igual que texto_topo() de precargar.py: la puntuación cuenta como espacio («Volcán Láscar, Chile» nombra Láscar). */
+export const textoTopo = (s) => ` ${normTopo(s).replace(/[^a-z0-9]+/g, ' ').trim()} `;
 /** Topónimos del proyecto que nombra el título (la misma regla que usa precargar.py para ubicar la referencia). */
 export function toponimosEn(r, claves = []) {
-  const t = ` ${normTopo(r.titulo || r.texto)} `;
+  if (r.tipo === 'dato_puntual') return [];       // sin título: su texto es el autor, no un lugar
+  const t = textoTopo(r.titulo || r.texto);
   return claves.filter(k => t.includes(` ${k} `));
 }
 /** Cifras de la metodología, siempre calculadas del inventario publicado (auditoría A4). */

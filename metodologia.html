@@ -29,7 +29,7 @@ a { color: var(--marca); }
 <main>
 <p class="suave"><a href="./">← Volver a la aplicación</a></p>
 <h1>Índice de Disponibilidad para Compilación (IDC)</h1>
-<p class="suave">Metodología v1.4 · 18 de diciembre de 2026 (v1.3: C6, mismo día; v1.2: 17 de diciembre; v1.1: 3 de diciembre; v1: 27 de noviembre) · Disponibilidad de material para los mapas compilatorios</p>
+<p class="suave">Metodología v1.5 · 22 de diciembre de 2026 (v1.4: 18 de diciembre; v1.3: C6, mismo día; v1.2: 17 de diciembre; v1.1: 3 de diciembre; v1: 27 de noviembre) · Disponibilidad de material para los mapas compilatorios</p>
 
 <h2>1. Problema</h2>
 <p>El IDC ordena los proyectos de mapas compilatorios según el material disponible para compilarlos; es un insumo para priorizar, no la priorización misma, que considera además la importancia y la urgencia de cada área (§5). Contar trabajos previos no basta:
@@ -68,21 +68,21 @@ E y e = denominadores de la escala del proyecto y de la carta (p. ej., 100.000 y
 <p class="suave">Los cortes de 1980 y 2000 son juicios: el de 2000 aproxima la llegada de la geocronología moderna y de la cartografía digital a la serie; el de 1980 es un criterio del equipo; el exponente 0,7 refleja que una carta menos detallada aporta unidades y edades, pero no contactos al detalle del proyecto. Todos son juicios editables. Ejemplo: la carta Hoja Ollagüe, 1:250.000 (Ramírez y Huete, 1980; Carta Geológica de Chile N.º 40), para un proyecto 1:100.000 vale (100/250)^0,7 × 0,85 × 0,9 ≈ 0,40.</p>
 
 <h3>2.2 C1 · Cobertura oficial interna</h3>
-<span class="f">C1 = 1 − Π (1 − cobertura_i × q_i)</span>
-<p>La combinación «1 − producto» evita que dos cartas superpuestas sumen más del 100 %. C1 es una <b>cobertura ponderada por
-calidad</b>, no la superficie cartografiada: cada carta aporta su fracción del área multiplicada por su calidad, y los aportes se
-combinan como si fueran independientes. Cuando las huellas se superponen mucho, la combinación queda por debajo de la superficie
-realmente cubierta; cuando no se superponen, coincide casi con ella. Comparada con la unión geométrica de las huellas (sin calidad,
-<code>node tools/comparar_union_c1.mjs</code>, inventario del 2026-12-01, antes del recorte a Chile): igual en siete proyectos, −0,02 en Sierra de Moreno (4 cartas)
-y −0,22 en Copaquire-Ujina (6 cartas superpuestas: 0,77 frente a 0,99 de superficie cubierta). Las cartas oficiales que aparecen <i>citadas</i>
-en las referencias ubicadas en el área, pero que no tienen huella georreferenciada, entran con una cobertura supuesta de 30 % y un
-factor 0,8 por escala desconocida. No se cuentan si son la misma carta que ya entró por su huella (mismo año ±1 y una palabra
-distintiva del título en común).</p>
+<span class="f">C1 = promedio, sobre el área, de la mejor calidad q disponible en cada punto
+   = Σ fracción del área donde la carta i es la mejor × q_i</span>
+<p>Cada punto del área vale la calidad de la <b>mejor carta que lo cubre</b>, y 0 si no hay ninguna. Cuatro hojas de calidad 0,9 que se
+reparten toda el área dan 0,9; dos cartas superpuestas no suman más que la mejor de ellas. C1 es una <b>cobertura ponderada por
+calidad</b>, no la superficie cartografiada. Hasta la v1.4 se combinaba con 1 − Π(1 − cobertura × q), que trataba las cartas como
+independientes: subestimaba las que se reparten el área (Copaquire-Ujina, 0,72 en lugar de 0,89).</p>
+<p>Las cartas oficiales <i>citadas</i> en las referencias ubicadas en el área, pero sin huella georreferenciada, entran con una cobertura
+supuesta de 30 % y un factor 0,8 por escala desconocida; como no se sabe qué parte cubren, se suma el valor esperado (solo mejoran los puntos sin una
+carta mejor). No se cuentan si la carta citada ya tiene huella en el inventario, ni dos veces la misma. Las hojas de los servicios
+geológicos de países vecinos y los informes inéditos son antecedentes (C3), no cobertura oficial. Si una cita no corresponde, se descarta con ✕ en la ficha.</p>
 
 <h3>2.3 C2 · Entorno extrapolable</h3>
 <span class="f">ancho del anillo = máx(20 km; 0,5 × √área)
 C2 = k_extrapolabilidad × (0,6 × cartas_anillo + 0,4 × datos_duros_anillo)
-cartas_anillo = 1 − Π (1 − cobertura_anillo_i × q_i × e^(−d_i / (2·ancho)))
+cartas_anillo = promedio, sobre el anillo, del mayor q_i × e^(−d_i / (2·ancho)) disponible en cada punto
 d_i = distancia del centro del proyecto al centro de la carta, menos el semilado del proyecto</span>
 <p>Las cartas pesan según su cobertura del anillo, su calidad y su distancia al borde del proyecto. Los datos puntuales del anillo se
 miden igual que C4. Esto importa porque en las áreas sin carta moderna los datos se acumulan justo en el borde: en Sierra de Moreno
@@ -91,9 +91,9 @@ no hay dataciones dentro del área del proyecto, pero hay 825 a menos de ~25 km 
 hacia el área (p. ej., una unidad o franja morfoestructural de rumbo N-S que continúa a través del borde, o una ignimbrita que se extiende hacia el área; en cambio, en general no se extrapola un edificio volcánico ni un plutón del entorno, cuyos límites son locales) o si el área tiene un dominio geológico distinto. Por defecto es «media».</p>
 <p><b>Ancho del anillo: criterio, no calibración.</b> Que crezca con √área es deliberado (el entorno se mide en proporción al tamaño del
 proyecto: unos 27 km para una hoja de 30'×30'); el factor 0,5 y el mínimo de 20 km se fijaron por criterio. Prueba de sensibilidad
-(1 de diciembre de 2026, antes del recorte a Chile, con los antecedentes y descartes del equipo): con factor 0,3, 0,5 y 0,7 y mínimo de 10, 20 y 30 km
-(9 combinaciones) el orden de los 9 proyectos no cambia; el IDC varía a lo más ±0,01 y C2 a lo más ±0,05 (La Pacana, el proyecto
-más grande). Para repetirla: <code>node tools/sensibilidad_anillo.mjs estado.json</code>.</p>
+(22 de diciembre de 2026, con los antecedentes y descartes del equipo): con factor 0,3, 0,5 y 0,7 y mínimo de 10, 20 y 30 km
+(9 combinaciones) el orden de los 9 proyectos solo cambia en una, en la que La Pacana y Sierra de Moreno, casi iguales, se intercambian; el IDC varía a lo más
+0,015 respecto del valor base y C2 a lo más 0,07 (La Pacana, el proyecto más grande, y Michilla). Para repetirla: <code>node tools/sensibilidad_anillo.mjs estado.json</code>.</p>
 
 <h3>2.4 C3 · Antecedentes previos</h3>
 <span class="f">calidad_i = tipo × f_año × confianza_ubicación × cobertura
@@ -105,9 +105,10 @@ C3 = 1 − e^(−Σ calidad_i / x0)        x0 = 4 × √(área / 2.860 km²)</sp
 <tr><td>Resumen de congreso</td><td>0,35</td></tr><tr><td>Otro</td><td>0,30</td></tr>
 </table>
 <p>El rendimiento es <b>decreciente</b>: el décimo trabajo aporta menos que el primero, y treinta resúmenes de congreso anteriores a 1980 y ubicados con confianza media aportan bastante
-menos que su número, aunque pueden igualar a tres trabajos modernos con mapa (la prueba exige que no los superen en más de 25 %). La saturación crece con la raíz del área (2.860 km² ≈ una hoja de 30′×30′ a unos 22° S), porque un área más grande necesita más trabajos para el
-mismo nivel de conocimiento, pero no en proporción directa. Las cartas oficiales citadas cuentan en C1, no en C3. Se cuenta una vez el mismo trabajo citado en varias cartas (primer
-autor + año + inicio del título).</p>
+menos que su número: diez veces más trabajos dan un C3 solo 1,3 veces mayor que el de tres trabajos modernos con mapa (0,67 frente a 0,50 en una hoja de 30′×30′). Aun así los superan: muchos trabajos antiguos no deben leerse como buen material. La saturación crece con la raíz del área (2.860 km² ≈ una hoja de 30′×30′ a unos 22° S), porque un área más grande necesita más trabajos para el
+mismo nivel de conocimiento, pero no en proporción directa. Las cartas oficiales citadas cuentan en C1, no en C3. El mismo trabajo citado en varias cartas se
+cuenta una vez, aunque el texto traiga erratas de lectura: se reconoce por primer autor, año y palabras del título, con tolerancia. Si el equipo
+evaluó un trabajo que ya venía precargado, vale la evaluación del equipo.</p>
 <p><b>Antecedentes agregados por el equipo</b> usan una rúbrica en lugar del peso por tipo. Además de los tipos de la tabla, se registran
 <b>datos SIG sin publicación</b> (GDB, shapefile, KMZ: 0,85, porque ya traen la geometría y los atributos) y <b>planillas o bases de datos</b>
 (edades, geoquímica, estructuras: 0,60). Los archivos no se suben a la plataforma: el antecedente registra en qué formatos existe y dónde
@@ -126,8 +127,8 @@ una celda. Usar celdas de 1 cm a la escala del proyecto hace comparables proyect
 hoy por método (U-Pb y ⁴⁰Ar/³⁹Ar 1,0; Re-Os 0,9; radiocarbono (¹⁴C) 0,8; K-Ar 0,7; Rb-Sr, Sm-Nd y trazas de fisión 0,6; sin método declarado 0,4; valores fijados por criterio). Es una
 simplificación por revisar: lo que importa es qué evento fecha cada edad, y esa ponderación por tipo de edad está pendiente (ver §5).</p>
 <p><b>Calibración.</b> f0 es la mediana de la fracción de celdas con dato en 84 cartas de la serie Geología Básica 1:100.000 ya
-publicadas (<code>tools/calibrar.mjs</code>): edades 1,25 %, estructuras 2,5 %, fósiles 0,2 % y yacimientos 0,7 %. Un área con tanto
-dato como una carta publicada típica obtiene 0,63 en ese tipo. La calibración cuenta celdas sin ponderar por método; en dataciones, un área con datos K-Ar o de método no declarado queda bajo 0,63 aunque tenga la misma densidad. f0 se calibró con celdas de 1 km; en proyectos 1:250.000
+publicadas (<code>tools/calibrar.mjs</code>): edades 0,94 %, estructuras 2,5 %, fósiles 0,12 % y yacimientos 0,71 %. Un área con tanto
+dato como una carta publicada típica obtiene 0,63 en ese tipo. En dataciones, la calibración pondera cada celda por el método, igual que el dato que se evalúa (hasta la v1.4 no lo hacía, y fósiles usaba 0,2 % por error). f0 se calibró con celdas de 1 km; en proyectos 1:250.000
 (celdas de 2,5 km) se usa el mismo valor, lo que tiende a sobrevalorar C4 a esa escala.</p>
 
 <h3>2.6 C5 · Conflictos</h3>
@@ -137,7 +138,7 @@ contactos o unidades no empalman en el límite, nomenclatura estratigráfica dis
 proyecto; C5 = 0 no implica ausencia de conflictos. Como solo cuentan los conflictos registrados, un área más revisada puede quedar penalizada frente a una menos revisada.</p>
 
 <h3>2.7 C6 · Facilidad de cartografía (depósitos frente a roca)</h3>
-<span class="f">C6 = superficie de depósitos / superficie continental chilena del proyecto</span>
+<span class="f">C6 = superficie de depósitos / superficie continental chilena del proyecto con unidades en el mapa 1:1.000.000</span>
 <p>Se supone que un área dominada por depósitos se cartografía y se describe más rápido que una de roca: los depósitos suelen
 reconocerse por su morfología y su textura en las imágenes, no tienen deformación interna que resolver y su edad relativa se acota
 en parte por criterios morfoestratigráficos, con menos dataciones. Es un juicio del equipo, no una medición de horas humanas. C6 no
@@ -164,10 +165,10 @@ reemplazar el valor por el que mida en los mapas existentes de su área (ficha d
 la tabla de disponibilidad muestra ✎ cuando el valor es del equipo.</p>
 <h2>3. Robustez del orden</h2>
 <p>Los pesos son una decisión del equipo y tienen incertidumbre. La plataforma sortea 1.000 veces los pesos (cada uno ±30 %,
-distribución uniforme) y registra el puesto de cada proyecto. El «rango 90 %» es el intervalo de puestos en el que cae el proyecto
-el 90 % de las veces. Si el intervalo de un proyecto se cruza con el del vecino, se marca como <b>similar</b>: con el material disponible, la diferencia entre ambos es
+distribución uniforme) y registra el lugar de cada proyecto en el orden. El «rango 90 %» es el intervalo en el que cae el proyecto
+el 90 % de las veces. Si dos proyectos vecinos se invierten en al menos el 5 % de los sorteos, se marcan como <b>similares</b>: con el material disponible, la diferencia entre ambos es
 menor que el efecto de cambiar los pesos; al pasar el cursor sobre «similar» se ve en qué porcentaje de los sorteos se invierte el orden de
-cada par. Un puesto «estable» lo es <b>solo frente a esta variación de los pesos</b>. El sorteo no varía la ubicación de las
+cada par. Un lugar «estable» lo es <b>solo frente a esta variación de los pesos</b>. El sorteo no varía la ubicación de las
 referencias, la cobertura de las cartas (huellas rectangulares, cobertura supuesta de las cartas citadas), los factores de calidad
 (año, escala, tipo, método), las constantes de saturación ni las fuentes que faltan; esa incertidumbre no está incluida en el
 rango 90 %. La del ancho del anillo se probó aparte (§2.3).</p>
@@ -178,12 +179,15 @@ con referencias en el inventario; <span data-cifra="referencias">2.604</span> re
 (escala 1:50.000) que está dentro del proyecto.</p>
 <ul>
 <li>Se descartan palabras genéricas («Cerro», «Quebrada», «Blanco», «Esperanza»…) y topónimos con homónimos conocidos en otras
-regiones («El Salvador», «Mejillones», «Escondida»).</li>
+regiones («El Salvador», «Mejillones», «Escondida»). El 22 de diciembre de 2026 se revisaron uno a uno, por su título, los vínculos precargados: se quitaron los que
+no eran del área (p. ej., el volcán Lautaro de la Patagonia, asignado a Caleta Lautaro).</li>
+<li>La puntuación no cuenta: «Volcán Láscar, Norte de Chile» nombra Láscar. Hasta la v1.4 una coma o un punto pegados al nombre hacían
+perder la referencia.</li>
 <li>Una latitud citada en el título («22°30'–22°45' S») solo refuerza un topónimo: sola no ubica, porque no dice la longitud.</li>
 <li>Confianza «alta» con dos o más coincidencias (o un dato puntual dentro del área); «media» con una (pesa 0,6).</li>
 <li>Los artículos de Andean Geology aportan según la fracción de su huella que cae dentro del proyecto.</li>
 </ul>
-<p>Con estas reglas, <span data-cifra="referenciasUbicadas">112</span> referencias quedan ubicadas en alguno de los <span data-cifra="proyectos">9</span> proyectos; la ficha de cada una muestra el topónimo que la ubicó. No se ha medido la tasa de falsos positivos ni de trabajos omitidos: por eso cada
+<p>Con estas reglas, <span data-cifra="referenciasUbicadas">153</span> referencias quedan ubicadas en alguno de los <span data-cifra="proyectos">9</span> proyectos; la ficha de cada una muestra el topónimo que la ubicó. La revisión se hizo sobre los títulos, no sobre los trabajos completos, y no se ha medido cuántos trabajos se omiten: por eso cada
 referencia tiene el botón ✕ «no corresponde», que la saca del cálculo para todo el equipo y deja registrado quién y por qué.</p>
 
 <h2>5. Supuestos y límites</h2>
@@ -214,8 +218,8 @@ ordenamiento). Esa decisión es del equipo y puede combinarse aparte.</li>
 <h2>6. Verificación</h2>
 <ul>
 <li>Pruebas automáticas (<code>npm test</code>) que verifican: área vacía → 0; una carta moderna que cubre todo → C1 = 1; la misma carta
-vale menos para un proyecto más detallado; 30 trabajos de baja calidad no superan en más de 25 % a 3 de buena calidad; un trabajo citado dos veces cuenta
-una; 100 dataciones en un punto valen menos que 20 repartidas; un proyecto claramente superior es 1.º en el 100 % de los sorteos y dos
+vale menos para un proyecto más detallado; cartas que se reparten el área o se superponen dan la cobertura calculada a mano; 30 trabajos de baja calidad no llegan a 1,4 veces el valor de 3 buenos; un trabajo citado dos veces cuenta
+una, también con erratas; las hojas de países vecinos no entran en C1; f0 coincide con la calibración; 100 dataciones en un punto valen menos que 20 repartidas; un proyecto claramente superior es 1.º en el 100 % de los sorteos y dos
 casi iguales se cruzan.</li>
 <li>Puntos de las GDB contados de forma independiente (Python/shapely) contra el motor: coinciden.</li>
 <li>El lector de KMZ del navegador da los mismos 9 proyectos y hojas que el importador de Python.</li>
@@ -230,7 +234,7 @@ SIG del portal de publicaciones.</li>
 <li>Hojas del Plan Nacional de Geología: <code>PNG Norte.kmz</code>.</li>
 </ul>
 <p class="suave">Las cifras del inventario de esta página (cartas, referencias, proyectos) corresponden al inventario publicado del
-<span data-cifra="generado">2026-12-01</span> y se leen de él al abrir la página; una prueba automática comprueba que el texto coincida.</p>
+<span data-cifra="generado">2026-12-22</span> y se leen de él al abrir la página; una prueba automática comprueba que el texto coincida.</p>
 <p class="suave">Para actualizar los datos precargados: <code>python tools/precargar.py</code> (regenera <code>app/datos/inventario.json</code>;
 los descartes y antecedentes del equipo se conservan porque apuntan a identificadores estables).</p>
 </main>

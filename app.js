@@ -1,8 +1,8 @@
-import { idc, montecarlo, pesosValidos, toponimosEn, PESOS_DEFECTO, PARAM, calidadRubrica, completarPesos } from './idc.js';
+import { idc, montecarlo, pesosValidos, vecinosSimilares, toponimosEn, PESOS_DEFECTO, PARAM, calidadRubrica, completarPesos } from './idc.js';
 import * as A from './almacen.js';
 import { leerArchivo } from './kmz.js';
 
-const APP_VER = 'v16';
+const APP_VER = 'v17';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (x) => (x ?? 0).toFixed(2);
@@ -25,9 +25,10 @@ async function iniciar() {
   calc.postMessage({ tipo: 'inventario', inv });
   const c = A.conf(); $('#cfg-autor').value = c.autor; $('#cfg-equipo').value = c.equipo;
   infoInventario();
-  await conectar(false);
   pestanas(); pesosUI(); ayudaUI(); instalarUI();
   mostrar('mapa');   // primera pestaña: el mapa (Leaflet necesita el contenedor visible)
+  recalcular();      // con la última copia guardada; el servidor puede tardar o no responder
+  conectar(false);
   if (!leerLS('rankcomp.ayuda-vista')) abrirAyuda();
 }
 
@@ -48,7 +49,7 @@ function recalcular() {
   let n = 0;
   for (const f of ps) {
     const pid = f.properties.id, extra = A.extraDe(pid);
-    const clave = JSON.stringify([f.properties.escala, f.geometry.coordinates.length, extra]);
+    const clave = JSON.stringify([f.properties.escala, f.geometry, f.properties.hojas, extra]);
     if (evals[pid]?.clave === clave || pendientes.get(pid) === clave) continue;
     pendientes.set(pid, clave); n++;
     calc.postMessage({ tipo: 'evaluar', pid, feature: f, extra, clave });
@@ -77,10 +78,8 @@ function ranking() {
   const filas = ids.map(id => ({ ...evals[id], v: idc(evals[id].comp, pesos), mc: mc[id] })).sort((a, b) => b.v - a.v);
   filas.forEach((f, i) => {
     f.puesto = i + 1;
-    // empate: su intervalo de puestos se cruza con el del vecino
-    const vec = [filas[i - 1], filas[i + 1]].filter(Boolean);
-    f.empate = vec.filter(o => !(o.mc.p95 < f.mc.p05 || o.mc.p05 > f.mc.p95)).map(o => o.nombre);
   });
+  vecinosSimilares(filas);
   return filas;
 }
 
@@ -118,7 +117,7 @@ function pintarRanking() {
       <td>${f.comp.c6?.valor != null ? `${barra(f.comp.c6.valor, COLOR_C.c6)}<span class="suave">${f2(f.comp.c6.valor)}${f.comp.c6.origen === 'equipo' ? ' ✎' : ''}</span>` : '<span class="suave">—</span>'}</td>
       <td class="num">${f.comp.c5.n || '—'}</td>
       <td class="num idc">${f2(f.v)}</td>
-      <td class="rango">${f.mc.p05 === f.mc.p95 ? `${f.mc.p05}.º estable` : `${f.mc.p05}.º–${f.mc.p95}.º`}${f.empate.length ? `<span class="empate" title="${esc(textoEmpate(f))}">similar</span>` : ''}</td>
+      <td class="rango">${f.mc.p05 === f.mc.p95 ? `${f.mc.p05}.º estable` : `${f.mc.p05}.º–${f.mc.p95}.º`}${f.similares.length ? `<span class="similar" title="${esc(textoSimilar(f))}">similar</span>` : ''}</td>
     </tr>`).join('');
   $('#t-ranking tbody').onclick = (e) => { const tr = e.target.closest('tr'); if (tr) { seleccion = tr.dataset.pid; mostrar('proyecto'); } };
   pintarCongelados();
@@ -137,7 +136,7 @@ function pintarRanking() {
 const compacta = (f) => ({ id: f.id, nombre: f.nombre, escala: f.escala, areaKm2: Math.round(f.areaKm2), puesto: f.puesto, v: +f.v.toFixed(4),
   p05: f.mc.p05, p95: f.mc.p95, comp: { c1: +f.comp.c1.valor.toFixed(4), c2: +f.comp.c2.valor.toFixed(4), c3: +f.comp.c3.valor.toFixed(4), c4: +f.comp.c4.valor.toFixed(4), c5: f.comp.c5.n || 0, c6: f.comp.c6?.valor != null ? +f.comp.c6.valor.toFixed(4) : null } });
 function descargarCSV(filas, ps, nombre) {
-  const cab = ['puesto', 'proyecto', 'escala', 'area_km2', 'C1', 'C2', 'C3', 'C4', 'C6_depositos', 'conflictos', 'IDC', 'puesto_p05', 'puesto_p95', 'pesos'];
+  const cab = ['orden', 'proyecto', 'escala', 'area_km2', 'C1', 'C2', 'C3', 'C4', 'C6_depositos', 'conflictos', 'IDC', 'orden_p05', 'orden_p95', 'pesos'];
   const csv = [cab.join(';'), ...filas.map(f => [f.puesto, f.nombre, f.escala, f.areaKm2,
     ...['c1', 'c2', 'c3', 'c4'].map(c => f2(f.comp[c])), f.comp.c6 != null ? f2(f.comp.c6) : '', f.comp.c5, f2(f.v), f.p05, f.p95,
     Object.entries(ps).map(([k, v]) => `${k}=${v.toFixed(2)}`).join(' ')].map(x => `"${String(x).replace(/"/g, '""')}"`).join(';'))].join('\n');
@@ -145,9 +144,9 @@ function descargarCSV(filas, ps, nombre) {
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
   a.download = `${nombre}.csv`; a.click();
 }
-$('#b-csv').onclick = () => descargarCSV(ranking().map(compacta), pesos, `ranking-compilaciones-${new Date().toISOString().slice(0, 10)}`);
+$('#b-csv').onclick = () => descargarCSV(ranking().map(compacta), pesos, `idc-compilaciones-${new Date().toISOString().slice(0, 10)}`);
 
-// ------------------------------------------------------------------ rankings congelados
+// ------------------------------------------------------------------ versiones de referencia
 const fecha = (t) => new Date(t).toLocaleString('es-CL', { dateStyle: 'medium', timeStyle: 'short' });
 const slug = (t) => t.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
 function pintarCongelados() {
@@ -176,14 +175,14 @@ function verCongelado(rid) {
   $('#dr-titulo').textContent = r.nombre;
   $('#dr-meta').innerHTML = `Guardada el ${fecha(r.ts)}${r.autor ? ` por ${esc(r.autor)}` : ''}. Pesos: ${Object.entries(r.pesos).map(([k, v]) => `${k.toUpperCase()} ${v.toFixed(2)}`).join(' · ')}${r.meta?.perfil ? ` (perfil «${esc(r.meta.perfil)}»)` : ''}.
     ${r.meta?.antecedentesEquipo != null ? `En ese momento: ${r.meta.antecedentesEquipo} antecedentes del equipo y ${r.meta.descartes} descartes; inventario del ${esc(String(r.meta.inventario || '').slice(0, 10))}.` : ''}
-    ${r.nota ? `<br><b>Nota:</b> ${esc(r.nota)}` : ''}<br>«Hoy» es el puesto con los datos y pesos que tienes ahora en pantalla.`;
+    ${r.nota ? `<br><b>Nota:</b> ${esc(r.nota)}` : ''}<br>«Hoy» es el orden con los datos y pesos que tienes ahora en pantalla.`;
   $('#dr-tabla tbody').innerHTML = r.filas.map(f => {
     const h = hoy[f.id], d = h ? f.puesto - h : null;
     return `<tr><td class="num">${f.puesto}</td><td>${esc(f.nombre)}</td><td class="num">${f2(f.v)}</td><td class="rango">${f.p05 === f.p95 ? `${f.p05}.º estable` : `${f.p05}.º–${f.p95}.º`}</td>
       <td class="num">${h ?? '—'}</td><td class="num">${d ? `<span class="${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>` : d === 0 ? '=' : 'ya no está'}</td></tr>`;
   }).join('');
   $('#dr-usar').onclick = () => { usarPesos(r.pesos, `la versión «${r.nombre}»`); pesosUI(); $('#d-ranking').close(); pintar(); };
-  $('#dr-csv').onclick = () => descargarCSV(r.filas, r.pesos, `ranking-${slug(r.nombre)}`);
+  $('#dr-csv').onclick = () => descargarCSV(r.filas, r.pesos, `idc-${slug(r.nombre)}`);
   $('#dr-borrar').hidden = !A.esJefe();
   $('#dr-borrar').onclick = async () => {
     if (!confirm(`¿Borrar la versión de referencia «${r.nombre}»? Queda registrado en la bitácora.`)) return;
@@ -262,7 +261,7 @@ function pintarFicha() {
     <div class="fila-flex">
       <div><label for="aj-escala">Escala objetivo</label><select id="aj-escala">${[50000, 100000, 250000].map(v => `<option value="${v}" ${v === e.escala ? 'selected' : ''}>${escTxt(v)}</option>`).join('')}</select></div>
       <div><label for="aj-extrap">Extrapolabilidad del entorno</label><select id="aj-extrap">${['alta', 'media', 'baja'].map(v => `<option ${v === (ex.extrapolabilidad || 'media') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div><label for="aj-confl">Conflictos conocidos (n.º)</label><input id="aj-confl" type="number" min="0" max="50" value="${ex.conflictos || 0}"></div>
+      <div><label for="aj-confl">Conflictos conocidos (n.º)</label><input id="aj-confl" type="number" min="0" max="50" value="${Number(ex.conflictos) || 0}"></div>
       <div><label for="aj-dep">Depósitos (% del área)</label><input id="aj-dep" type="number" min="0" max="100" step="1" placeholder="${c.c6.detalle ? Math.round(c.c6.detalle.fraccion * 100) + ' (1M)' : ''}" value="${ex.depositos?.fraccion != null ? Math.round(ex.depositos.fraccion * 100) : ''}"></div>
       <div><label for="aj-dep-fuente">Fuente del % de depósitos</label><input id="aj-dep-fuente" type="text" maxlength="200" placeholder="Mapa medido (vacío = 1:1.000.000)" value="${esc(ex.depositos?.fuente || '')}"></div>
       <div><label><input type="checkbox" id="aj-geof" ${(ex.geofisica ?? c.c4.geofisica > 0) ? 'checked' : ''}> Geofísica disponible en toda el área</label></div>
@@ -327,7 +326,8 @@ function resumen(k, c, e) {
 function listaCartas(det, interna) {
   if (!det.length) return '<p class="suave">Ninguna.</p>';
   return `<ul class="lista">${det.map(d => `<li><span class="chip">${esc(d.id)}</span><span style="flex:1">${esc(d.titulo || '')}
-    <span class="suave">· ${escTxt(d.escala)}${d.anio ? ` · ${d.anio}` : ''} · cubre ${pct(d.cobertura)} · calidad ${f2(d.calidad)}${d.decae != null ? ` · distancia ×${f2(d.decae)}` : ''}${d.citada ? ' · <b>citada, sin huella: cobertura supuesta</b>' : ''}</span></span><span class="num">${f2(d.aporte)}</span></li>`).join('')}</ul>`;
+    <span class="suave">· ${escTxt(d.escala)}${d.anio ? ` · ${d.anio}` : ''} · cubre ${pct(d.cobertura)} · calidad ${f2(d.calidad)}${d.decae != null ? ` · distancia ×${f2(d.decae)}` : ''}${d.citada ? ' · <b>citada, sin huella: cobertura supuesta</b>' : ''}</span></span><span class="num">${f2(d.aporte)}</span>${d.citada && d._id
+      ? `<button class="btn mini sec" data-desc="${esc(d._id)}" data-estado="0" title="No corresponde (queda al final de la lista de C3, para reactivarla)">✕</button>` : ''}</li>`).join('')}</ul>`;
 }
 // Por qué una referencia cae en el proyecto. En las precargadas `ubicacion` es { pid: 'alta'|'media' } (topónimo del
 // título; 'alta' = dos topónimos, topónimo + latitud citada o un dato puntual suyo dentro del área). En Andean Geology,
@@ -350,7 +350,7 @@ function listaRefs(det, descartadas) {
   if (!todas.length) return '<p class="suave">Ninguno todavía.</p>';
   return `<ul class="lista">${todas.map(r => `<li class="${r.descartada ? 'descartada' : ''}">
     <span class="chip">${esc(TIPO_TXT[r.tipoOriginal || r.tipo] || r.tipo)}</span>
-    <span style="flex:1">${esc(r.autores || r.cita || '')}${r.anio ? ` (${r.anio})` : ''}. ${esc(r.titulo || (r.texto || '').slice(0, 160))}
+    <span style="flex:1">${esc(r.autores || r.cita || '')}${r.anio ? ` (${esc(r.anio)})` : ''}. ${esc(r.titulo || (r.texto || '').slice(0, 160))}
       <span class="suave">${ubicTxt(r)}${r.citada_en?.length ? ` · citada en ${esc(r.citada_en.slice(0, 3).join(', '))}` : ''}${r.doi ? ` · doi ${esc(r.doi)}` : ''}${r.autorFicha ? ` · agregado por ${esc(r.autorFicha)}` : ''}${r.formatos?.length ? ` · <b>${esc(r.formatos.join(', '))}</b>` : ''}${typeof r.ubicacion === 'string' && r.ubicacion ? ` · dónde está: ${esc(r.ubicacion)}` : ''}</span></span>
     <span class="num">${f2(r.aporte)}</span>
     ${r.tipo === 'manual' || r.autorFicha != null ? `<button class="btn mini sec" data-borrar="${esc(r._id)}" title="Quitar">🗑</button>`
@@ -388,13 +388,9 @@ function abrirAntecedente(E) {
 }
 
 // Con quién se cruza y en qué fracción de los sorteos de pesos se invierte el orden
-function textoEmpate(f) {
-  const invs = f.mc.inversiones || {};
-  const porNombre = Object.fromEntries(Object.entries(invs).map(([id, x]) => [evals[id]?.nombre ?? id, x]));
-  return 'Se cruza con ' + f.empate.map(n => porNombre[n] != null ? `${n} (orden invertido en ${porNombre[n] < 0.01 ? 'menos de 1' : Math.round(porNombre[n] * 100)} % de los sorteos de pesos)` : n).join(', ');
-}
+const textoSimilar = (f) => 'Se cruza con ' + f.similares.map(s => `${s.nombre} (orden invertido en ${Math.round(s.fraccion * 100)} % de los sorteos de pesos)`).join(', ');
 // ------------------------------------------------------------------ pesos
-// Pesos que vienen de afuera (perfil guardado, ranking congelado): si no sirven, se usan los por defecto y se avisa.
+// Pesos que vienen de afuera (perfil guardado, versión de referencia): si no sirven, se usan los por defecto y se avisa.
 function usarPesos(w, origen) {
   const c = { ...PESOS_DEFECTO, ...completarPesos(w) };   // sin c6 (guardados antes de v14) → 0
   if (pesosValidos(c)) { pesos = c; return; }
@@ -447,7 +443,7 @@ async function conectar(manual = true) {
     } else {
       const y = A.yo();
       est.textContent = `Conectado como ${y.nombre || '(sin nombre)'} · ${y.rol === 'jefe' ? 'jefatura: puedes editar todo, crear códigos y guardar versiones de referencia'
-        : `jefe de proyecto: editas ${nombresDe(y.pids)}`}.${r.pendientes ? ` ${r.pendientes} cambio(s) esperan conexión.` : ''}`;
+        : `jefe de proyecto: editas ${nombresDe(y.pids)}`}.${r.pendientes ? ` ${r.pendientes} cambio(s) esperan conexión.` : ''}${r.rechazados ? ` El servidor no aceptó ${r.rechazados} cambio(s) hechos sin conexión: revisa tu proyecto.` : ''}`;
       aviso.hidden = true;
     }
   } catch (e) {
